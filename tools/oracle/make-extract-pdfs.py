@@ -5,6 +5,8 @@ images-rotated: the same image on pages with /Rotate 0, 90, 180 and 270 and a Cr
 images-reuse:   one XObject drawn five times, an image in a form and an inline image; page 2: a form that draws itself.
 images-filters: images with DCT, Flate, Flate and DCT, CCITT, Indexed, CMYK, ICCBased, a soft mask, a mask, a stencil, damaged Flate data and
                 a JPX stream that is not valid JPEG 2000 (the files are only listed, not decoded, by the image listing).
+text-rotated:   the words LL, LR, UR and UL at the four corners of the CropBox, on pages with /Rotate 0, 90, 180 and 270 and a CropBox with an
+                offset, and a fifth page with a negative CropBox.
 Run this script again and the bytes are the same. The CCITT stream comes from tests/corpus/generated/render/ccitt.pdf.
 """
 import importlib.util
@@ -44,6 +46,22 @@ def images_rotated():
         doc.page('q 100 0 0 50 120 200 cm /Im0 Do Q', '/XObject << /Im0 %d 0 R >>' % image, '0 0 600 800',
                  extra='/CropBox [50 100 550 700] /Rotate %d' % rotate)
     write('images-rotated', doc)
+
+
+# ------------------------------------------------------------------------------------------------------------ text
+def text_rotated():
+    doc = Doc()
+    font = doc.add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+    resources = '/Font << /F1 %d 0 R >>' % font
+
+    def corners(x0, y0, x1, y1):
+        words = (('LL', x0 + 20, y0 + 20), ('LR', x1 - 60, y0 + 20), ('UR', x1 - 60, y1 - 40), ('UL', x0 + 20, y1 - 40))
+        return chr(10).join('BT /F1 12 Tf %d %d Td (%s) Tj ET' % (x, y, word) for word, x, y in words)
+
+    for rotate in (0, 90, 180, 270):
+        doc.page(corners(50, 100, 550, 700), resources, '0 0 600 800', extra='/CropBox [50 100 550 700] /Rotate %d' % rotate)
+    doc.page(corners(-300, -400, 300, 400), resources, '-300 -400 300 400')
+    write('text-rotated', doc)
 
 
 # ------------------------------------------------------------------------------------------------------------ reuse
@@ -164,6 +182,7 @@ def images_undecodable():
 
 if __name__ == '__main__':
     images_rotated()
+    text_rotated()
     images_reuse()
     images_filters()
     images_undecodable()

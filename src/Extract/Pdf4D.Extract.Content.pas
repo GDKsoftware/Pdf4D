@@ -27,6 +27,7 @@ uses
   Pdf4D.Api.Outline.Interfaces,
   Pdf4D.Api.Page.Interfaces,
   Pdf4D.Api.TextOptions,
+  Pdf4D.Extract.Content.Text,
   Pdf4D.Extract.Images,
   Pdf4D.Extract.Images.Interfaces,
   Pdf4D.Extract.PageSpace,
@@ -52,7 +53,9 @@ type
     procedure ReadInfo(const Content: TPdfDocumentContent);
     procedure ReadAttachments(const Content: TPdfDocumentContent);
     function BuildDocumentContent: TPdfDocumentContent;
-    function PlainTextOf(const PageIndex: Integer): string;
+    function TextOptionsOf(const PageIndex: Integer): TPdfTextOptions;
+    procedure FillText(const Content: TPdfPageContent; const Page: IPdfPage);
+    procedure FillTextWithBlocks(const Content: TPdfPageContent; const Page: IPdfPage);
     procedure FillPageFields(const Content: TPdfPageContent; const Page: IPdfPage);
 
   public
@@ -224,15 +227,42 @@ begin
   end;
 end;
 
-// The text of one page, read with SortByPosition set, so that it equals what ExtractText gives for that page
-function TPdfContentReader.PlainTextOf(const PageIndex: Integer): string;
+// The options of the text of one page: SortByPosition set, so that the text equals what ExtractText gives for that page
+function TPdfContentReader.TextOptionsOf(const PageIndex: Integer): TPdfTextOptions;
 begin
-  var TextOptions := FOptions.TextOptions;
-  TextOptions.StartPage := PageIndex + 1;
-  TextOptions.EndPage := PageIndex + 1;
-  TextOptions.StartBookmark := nil;
-  TextOptions.EndBookmark := nil;
-  Result := FDocument.ExtractText(TextOptions);
+  Result := FOptions.TextOptions;
+  Result.StartPage := PageIndex + 1;
+  Result.EndPage := PageIndex + 1;
+  Result.StartBookmark := nil;
+  Result.EndBookmark := nil;
+end;
+
+procedure TPdfContentReader.FillText(const Content: TPdfPageContent; const Page: IPdfPage);
+begin
+  case FOptions.TextDetail of
+    TPdfTextDetail.None      : Content.Text := '';
+    TPdfTextDetail.PlainText : Content.Text := FDocument.ExtractText(TextOptionsOf(Page.Index));
+    TPdfTextDetail.Lines,
+    TPdfTextDetail.Words     : FillTextWithBlocks(Content, Page);
+  else
+    raise ENotSupportedException.CreateFmt('Unsupported text detail: %d', [Ord(FOptions.TextDetail)]);
+  end;
+end;
+
+procedure TPdfContentReader.FillTextWithBlocks(const Content: TPdfPageContent; const Page: IPdfPage);
+begin
+  const Positioned = (FDocument as IPdfDocumentModel).ExtractPositioned(TextOptionsOf(Page.Index));
+  try
+    const Space = TPdfPageSpace.Create(Page.CropBox, Page.Rotation);
+    Content.Text := Positioned.Text;
+    Content.Blocks := TPdfContentTextBuilder.Build(Positioned, Page.Index, Space, FOptions);
+    if (FOptions.TextDetail = TPdfTextDetail.Words) and FOptions.IncludeFonts then
+    begin
+      Content.Fonts := Copy(Positioned.Fonts);
+    end;
+  finally
+    Positioned.Free;
+  end;
 end;
 
 procedure TPdfContentReader.FillPageFields(const Content: TPdfPageContent; const Page: IPdfPage);
@@ -252,10 +282,7 @@ begin
   Result := TPdfPageContent.Create;
   try
     FillPageFields(Result, Page);
-    if FOptions.TextDetail <> TPdfTextDetail.None then
-    begin
-      Result.Text := PlainTextOf(Index);
-    end;
+    FillText(Result, Page);
   except
     Result.Free;
     raise;

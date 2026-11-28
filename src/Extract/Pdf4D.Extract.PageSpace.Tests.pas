@@ -45,6 +45,9 @@ type
     procedure TestBoundsHavePositiveSize(const Rotation: Integer);
 
     [Test]
+    procedure TestNegativeCropBox;
+
+    [Test]
     procedure TestBoundsOfQuadAndOfPointsAgree;
 
     [Test]
@@ -131,6 +134,22 @@ begin
   Assert.AreEqual(IfThen(IsSideways, 100.0, 50.0), Double(Bounds.Height), Tolerance, 'Height');
   Assert.IsTrue(Bounds.Left <= Bounds.Right);
   Assert.IsTrue(Bounds.Top <= Bounds.Bottom);
+end;
+
+procedure TPdfPageSpaceTests.TestNegativeCropBox;
+begin
+  const Space = TPdfPageSpace.Create(Box(-300, -400, 300, 400), 0);
+
+  CheckPoint(TPointF.Create(0, 800), Space.ToPage(TPointF.Create(-300, -400)));
+  CheckPoint(TPointF.Create(600, 0), Space.ToPage(TPointF.Create(300, 400)));
+  CheckPoint(TPointF.Create(300, 400), Space.ToPage(TPointF.Create(0, 0)));
+  Assert.AreEqual(Double(600), Double(Space.Width), Tolerance);
+  Assert.AreEqual(Double(800), Double(Space.Height), Tolerance);
+
+  const Turned = TPdfPageSpace.Create(Box(-300, -400, 300, 400), 90);
+  // The lower left corner of the CropBox goes to the upper left of the shown page
+  CheckPoint(TPointF.Create(0, 0), Turned.ToPage(TPointF.Create(-300, -400)));
+  Assert.AreEqual(Double(800), Double(Turned.Width), Tolerance);
 end;
 
 procedure TPdfPageSpaceTests.TestBoundsOfQuadAndOfPointsAgree;

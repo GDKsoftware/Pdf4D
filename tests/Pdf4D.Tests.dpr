@@ -348,10 +348,12 @@ uses
   Pdf4D.Extract.GraphicsCollector in '..\src\Extract\Pdf4D.Extract.GraphicsCollector.pas',
   Pdf4D.Extract.Images in '..\src\Extract\Pdf4D.Extract.Images.pas',
   Pdf4D.Extract.Content.Interfaces in '..\src\Extract\Pdf4D.Extract.Content.Interfaces.pas',
+  Pdf4D.Extract.Content.Text in '..\src\Extract\Pdf4D.Extract.Content.Text.pas',
   Pdf4D.Extract.Content in '..\src\Extract\Pdf4D.Extract.Content.pas',
   Pdf4D.Extract.PageSpace.Tests in '..\src\Extract\Pdf4D.Extract.PageSpace.Tests.pas',
   Pdf4D.Extract.Images.Tests in '..\src\Extract\Pdf4D.Extract.Images.Tests.pas',
   Pdf4D.Extract.Content.Tests in '..\src\Extract\Pdf4D.Extract.Content.Tests.pas',
+  Pdf4D.Extract.Content.Text.Tests in '..\src\Extract\Pdf4D.Extract.Content.Text.Tests.pas',
   Pdf4D.Tests.Png in 'Support\Pdf4D.Tests.Png.pas',
   Pdf4D.Tests.Png.Tests in 'Support\Pdf4D.Tests.Png.Tests.pas',
   Pdf4D.Graphics.Image.SampledReader.Tests in '..\src\Graphics\Pdf4D.Graphics.Image.SampledReader.Tests.pas',
@@ -501,6 +503,7 @@ uses
   Pdf4D.Tests.ImageLocations in 'Support\Pdf4D.Tests.ImageLocations.pas',
   Pdf4D.Tests.ImageLocations.Tests in 'Acceptance\Pdf4D.Tests.ImageLocations.Tests.pas',
   Pdf4D.Tests.PdfBoxText.Tests in 'Acceptance\Pdf4D.Tests.PdfBoxText.Tests.pas',
+  Pdf4D.Tests.ContentModel.Tests in 'Acceptance\Pdf4D.Tests.ContentModel.Tests.pas',
   Pdf4D.Tests.TextRobustness.Tests in 'Acceptance\Pdf4D.Tests.TextRobustness.Tests.pas';
 
 const
