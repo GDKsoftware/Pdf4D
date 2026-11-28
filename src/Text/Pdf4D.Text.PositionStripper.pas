@@ -43,6 +43,7 @@ type
     class function DescribeFont(const Font: TPDFont; const Size: Single): TPdfGlyphFont; static;
     class function IsBold(const Name: string; const Descriptor: TPDFontDescriptor): Boolean; static;
     class function IsItalic(const Name: string; const Descriptor: TPDFontDescriptor): Boolean; static;
+    class function EffectiveSizeOf(const Position: TTextPosition): Single; static;
     function FontIndexOf(const Position: TTextPosition): Integer;
     function ParagraphStartsWithin(const TextLength: Integer): TArray<Integer>;
     function AddFont(const Description: TPdfGlyphFont): Integer;
@@ -75,6 +76,7 @@ implementation
 
 uses
   System.StrUtils,
+  System.Math,
   Pdf4D.Common.Quad,
   Pdf4D.Text.GlyphQuad;
 
@@ -82,6 +84,9 @@ const
   // "ABCDEF+": six capital letters and a plus sign mark a subset font
   SubsetPrefixLength = 6;
   BoldWeight = 600;
+  // Sizes are kept in steps of 1 / SizeSteps pt, and a size beyond MaxReportedSize pt is cut
+  SizeSteps = 100;
+  MaxReportedSize = 1000000;
 
 { TPdfPositionStripper }
 
@@ -163,16 +168,20 @@ begin
   end;
 end;
 
-// A start at the end of the text (for instance the one that a last paragraph end opens) has no character
+// A start at the end of the text (for instance the one that a last paragraph end opens) has no character. The starts ascend, so the ones
+// that count are the first ones.
 function TPdfPositionStripper.ParagraphStartsWithin(const TextLength: Integer): TArray<Integer>;
 begin
-  Result := nil;
-  for var Start in FParagraphStarts do
+  var Count := 0;
+  while (Count < FParagraphStarts.Count) and (FParagraphStarts[Count] <= TextLength) do
   begin
-    if Start <= TextLength then
-    begin
-      Result := Result + [Start];
-    end;
+    Inc(Count);
+  end;
+
+  SetLength(Result, Count);
+  for var Index := 0 to Count - 1 do
+  begin
+    Result[Index] := FParagraphStarts[Index];
   end;
 end;
 
@@ -206,16 +215,27 @@ begin
   Result := Copy(BaseFont, SubsetPrefixLength + 2, MaxInt);
 end;
 
-// The descriptor decides; the name is the fallback for a font whose descriptor says nothing about it
+// A FontWeight in the descriptor decides (600 and more is bold, whatever the name says). Without one, ForceBold decides when it is set. The
+// name decides when the descriptor gives no answer: /FontWeight is optional and /ForceBold is rarely set, so a font such as Arial-BoldMT
+// (neither of them) stays bold. A weight of 0 is no answer.
 class function TPdfPositionStripper.IsBold(const Name: string; const Descriptor: TPDFontDescriptor): Boolean;
 begin
-  if Assigned(Descriptor) and (Descriptor.IsForceBold or (Descriptor.FontWeight >= BoldWeight)) then
+  if Assigned(Descriptor) then
   begin
-    Exit(True);
+    if Descriptor.FontWeight > 0 then
+    begin
+      Exit(Descriptor.FontWeight >= BoldWeight);
+    end;
+    if Descriptor.IsForceBold then
+    begin
+      Exit(True);
+    end;
   end;
   Result := ContainsText(Name, 'Bold') or ContainsText(Name, 'Black') or ContainsText(Name, 'Heavy');
 end;
 
+// The Italic flag and a slanted /ItalicAngle say italic. An angle of 0 is no answer ('required' in the descriptor, and 0 in most of
+// them), so the name decides then.
 class function TPdfPositionStripper.IsItalic(const Name: string; const Descriptor: TPDFontDescriptor): Boolean;
 begin
   if Assigned(Descriptor) and (Descriptor.IsItalic or (Descriptor.ItalicAngle <> 0)) then
@@ -223,6 +243,20 @@ begin
     Exit(True);
   end;
   Result := ContainsText(Name, 'Italic') or ContainsText(Name, 'Oblique');
+end;
+
+// The size in points that the glyph is drawn at: the length of the vertical axis of its text rendering matrix, so font size, text matrix
+// and CTM all count, and the horizontal scaling does not. Rounded to 0.01 pt, so that the fonts of a page do not grow with every glyph
+// of a file that varies its matrices.
+class function TPdfPositionStripper.EffectiveSizeOf(const Position: TTextPosition): Single;
+begin
+  const Scale = Abs(Double(Position.YScale));
+  if IsNan(Scale) or IsInfinite(Scale) then
+  begin
+    Exit(0);
+  end;
+
+  Result := Round(Min(Scale, MaxReportedSize) * SizeSteps) / SizeSteps;
 end;
 
 class function TPdfPositionStripper.DescribeFont(const Font: TPDFont; const Size: Single): TPdfGlyphFont;
@@ -259,7 +293,7 @@ begin
     Exit(-1);
   end;
 
-  const Size = Position.FontSizeInPt;
+  const Size = EffectiveSizeOf(Position);
   const CacheKey = Format('%d|%.3f', [NativeInt(Position.Font), Double(Size)]);
   if not FFontCache.TryGetValue(CacheKey, Result) then
   begin

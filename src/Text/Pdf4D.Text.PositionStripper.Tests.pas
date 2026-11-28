@@ -121,7 +121,19 @@ type
     procedure TestItalicFromAngleAndName;
 
     [Test]
+    procedure TestFontSizeFollowsTheTextRenderingMatrix;
+
+    [Test]
+    procedure TestSizesThatRoundToTheSameHundredthShareAFont;
+
+    [Test]
+    procedure TestStandardBoldFontWithoutDescriptorIsBold;
+
+    [Test]
     procedure TestSameFontSharesIndex;
+
+    [Test]
+    procedure TestManyParagraphStarts;
 
     [Test]
     procedure TestParagraphStartsOnTwoParagraphs;
@@ -599,13 +611,49 @@ begin
   Assert.AreEqual('Helvetica', FontOf('A').Name);
 end;
 
+// The size is the vertical scale of the text rendering matrix, in points: font size, text matrix and CTM, but not the horizontal scaling
+procedure TPdfPositionStripperTests.TestFontSizeFollowsTheTextRenderingMatrix;
+begin
+  Extract(NewBuilder('BT /F1 10.5 Tf 100 700 Td (A) Tj ET ' +
+                     'q 0.5 0 0 0.5 0 0 cm BT /F1 24 Tf 100 600 Td (B) Tj ET Q ' +
+                     'BT /F1 12 Tf 50 Tz 100 500 Td (C) Tj ET ' +
+                     'BT /F1 1 Tf 0 12 -12 0 100 400 Tm (D) Tj ET'), True);
+
+  Assert.AreEqual(Double(10.5), Double(FontOf('A').Size), Tolerance, 'a fractional size');
+  Assert.AreEqual(Double(12), Double(FontOf('B').Size), Tolerance, 'a size of 24 under a CTM that halves it');
+  Assert.AreEqual(Double(12), Double(FontOf('C').Size), Tolerance, 'the horizontal scaling does not change the size');
+  Assert.AreEqual(Double(12), Double(FontOf('D').Size), Tolerance, 'rotated text has its size');
+end;
+
+procedure TPdfPositionStripperTests.TestSizesThatRoundToTheSameHundredthShareAFont;
+begin
+  Extract(NewBuilder('BT /F1 10.001 Tf 100 700 Td (A) Tj /F1 10.004 Tf (B) Tj /F1 10.02 Tf (C) Tj ET'));
+
+  Assert.AreEqual<Integer>(2, Length(FPositioned.Fonts), 'the sizes are compared to 0.01 pt');
+  Assert.AreEqual<Integer>(FontIndexOf('A'), FontIndexOf('B'));
+  Assert.AreNotEqual<Integer>(FontIndexOf('A'), FontIndexOf('C'));
+  Assert.AreEqual(Double(10), Double(FontOf('A').Size), 0.0001, 'the size is the rounded one');
+end;
+
+procedure TPdfPositionStripperTests.TestStandardBoldFontWithoutDescriptorIsBold;
+begin
+  Extract(TTextTestDocuments.NewBuilder('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>' + TTextTestDocuments.Separator +
+                                        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>',
+                                        'BT /F1 12 Tf 100 700 Td (A) Tj /F2 12 Tf (B) Tj ET'));
+
+  Assert.IsTrue(FontOf('A').Bold, 'Helvetica-Bold: the name decides without a descriptor that answers');
+  Assert.IsTrue(FontOf('B').Italic, 'Helvetica-Oblique');
+  Assert.IsFalse(FontOf('B').Bold);
+end;
+
 procedure TPdfPositionStripperTests.TestBoldFromFlagsWeightAndName;
 begin
   // 262176 is Flags 32 (nonsymbolic) plus ForceBold (bit 19)
   Extract(NewDescribedFontsBuilder(['Regular|32|/FontWeight 400', 'Forced|262176|', 'Weighty|32|/FontWeight 700', 'Named-Bold|32|', 'Dark-Black|32|',
-                                    'Thick-Heavy|32|', 'Named-BOLD|32|'],
+                                    'Thick-Heavy|32|', 'Named-BOLD|32|', 'Arial-BoldMT|32|', 'Light-Bold|32|/FontWeight 300',
+                                    'Weighty-Bold|32|/FontWeight 700'],
                                    'BT /F1 12 Tf 100 700 Td (A) Tj /F2 12 Tf (B) Tj /F3 12 Tf (C) Tj /F4 12 Tf (D) Tj /F5 12 Tf (E) Tj /F6 12 Tf (F) Tj ' +
-                                   '/F7 12 Tf (G) Tj ET'));
+                                   '/F7 12 Tf (G) Tj /F8 12 Tf (H) Tj /F9 12 Tf (I) Tj /F10 12 Tf (J) Tj ET'));
 
   Assert.IsFalse(FontOf('A').Bold, 'weight 400 is not bold');
   Assert.IsTrue(FontOf('B').Bold, 'ForceBold flag');
@@ -614,7 +662,10 @@ begin
   Assert.IsTrue(FontOf('E').Bold, 'name Black');
   Assert.IsTrue(FontOf('F').Bold, 'name Heavy');
   Assert.IsTrue(FontOf('G').Bold, 'name in other case');
-  for var Character in 'ABCDEFG' do
+  Assert.IsTrue(FontOf('H').Bold, 'Arial-BoldMT has no weight and no ForceBold: the name decides');
+  Assert.IsFalse(FontOf('I').Bold, 'a weight of 300 in the descriptor wins over the name');
+  Assert.IsTrue(FontOf('J').Bold, 'a weight of 700 and the name agree');
+  for var Character in 'ABCDEFGHIJ' do
   begin
     Assert.IsFalse(FontOf(Character).Italic, Format('%s is not italic', [Character]));
   end;
@@ -650,6 +701,27 @@ begin
   Assert.AreEqual<Integer>(0, FontIndexOf('B'));
   Assert.AreEqual<Integer>(1, FontIndexOf('C'));
   Assert.AreEqual<Integer>(0, FontIndexOf('D'));
+end;
+
+// A paragraph per line: every line is 60 points below the one before it; the pages are 792 high, so 12 lines per page
+procedure TPdfPositionStripperTests.TestManyParagraphStarts;
+begin
+  const LinesPerPage = 12;
+  var Content := 'BT /F1 12 Tf 100 750 Td ';
+  for var Line := 0 to LinesPerPage - 1 do
+  begin
+    Content := Content + Format('(P%d) Tj 0 -60 Td ', [Line]);
+  end;
+  Content := Content + 'ET';
+  Extract(NewTwoPageBuilder(Content, Content));
+
+  const Starts = FPositioned.ParagraphStarts;
+  Assert.AreEqual<Integer>(2 * LinesPerPage, Length(Starts), 'a paragraph per line');
+  for var Index := 0 to High(Starts) do
+  begin
+    Assert.IsTrue((Starts[Index] >= 1) and (Starts[Index] <= Length(FPositioned.Text)), Format('start %d is inside the text', [Index]));
+    Assert.IsTrue((Index = 0) or (Starts[Index] > Starts[Index - 1]), Format('start %d is after start %d', [Index, Index - 1]));
+  end;
 end;
 
 procedure TPdfPositionStripperTests.TestParagraphStartsOnTwoParagraphs;

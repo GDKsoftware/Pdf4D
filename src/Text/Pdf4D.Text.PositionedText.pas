@@ -15,11 +15,11 @@ type
   TPdfGlyphFont = record
     // The BaseFont without the ABCDEF+ subset prefix
     Name: string;
-    // In points
+    // The size in points that the glyphs are drawn at: font size times the vertical scale of the text matrix and the CTM, rounded to 0.01
     Size: Single;
-    // From the font descriptor (ForceBold flag, FontWeight of 600 or more), and from the name (Bold, Black, Heavy)
+    // From /FontWeight of the font descriptor (600 or more) when it has one, else from ForceBold, else from the name (Bold, Black, Heavy)
     Bold: Boolean;
-    // From the font descriptor (Italic flag, ItalicAngle other than 0), and from the name (Italic, Oblique)
+    // From the Italic flag and /ItalicAngle of the font descriptor (other than 0), else from the name (Italic, Oblique)
     Italic: Boolean;
   end;
 
