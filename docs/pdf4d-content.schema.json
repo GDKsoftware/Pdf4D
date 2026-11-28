@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/GDKsoftware/Pdf4D/docs/pdf4d-content.schema.json",
+  "title": "Pdf4D content export",
+  "description": "The JSON written by the Pdf4D content exporter. Schema version 1.0; see docs/json-schema.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "producer", "options", "document", "pages"],
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+    "producer": { "type": "string", "pattern": "^Pdf4D .+" },
+    "options": { "$ref": "#/$defs/options" },
+    "document": { "$ref": "#/$defs/document" },
+    "pages": { "type": "array", "items": { "$ref": "#/$defs/page" } }
+  },
+  "$defs": {
+    "box": {
+      "description": "Axis aligned, in points, origin at the upper left of the shown page; not clamped to the page.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["left", "top", "width", "height"],
+      "properties": {
+        "left": { "type": "number" },
+        "top": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 }
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "isoDate": {
+      "description": "ISO 8601 date and time with an offset, such as 2026-03-01T09:30:00+01:00 or ...Z.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "textDetail", "includeFonts", "includeQuads", "includeImages", "includeImageData",
+        "includeGraphics", "includeAttachmentData", "includeXmp", "startPage", "endPage"
+      ],
+      "properties": {
+        "textDetail": { "enum": ["none", "text", "lines", "words"] },
+        "includeFonts": { "type": "boolean" },
+        "includeQuads": { "type": "boolean" },
+        "includeImages": { "type": "boolean" },
+        "includeImageData": { "type": "boolean" },
+        "includeGraphics": { "type": "boolean" },
+        "includeAttachmentData": { "type": "boolean" },
+        "includeXmp": { "type": "boolean" },
+        "startPage": { "type": "integer", "minimum": 0 },
+        "endPage": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "print", "modify", "extractContent", "modifyAnnotations", "fillInForm", "extractForAccessibility",
+        "assembleDocument", "printFaithful", "ownerPermission", "bits"
+      ],
+      "properties": {
+        "print": { "type": "boolean" },
+        "modify": { "type": "boolean" },
+        "extractContent": { "type": "boolean" },
+        "modifyAnnotations": { "type": "boolean" },
+        "fillInForm": { "type": "boolean" },
+        "extractForAccessibility": { "type": "boolean" },
+        "assembleDocument": { "type": "boolean" },
+        "printFaithful": { "type": "boolean" },
+        "ownerPermission": { "type": "boolean" },
+        "bits": { "type": "integer" }
+      }
+    },
+    "info": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string" },
+        "author": { "type": "string" },
+        "subject": { "type": "string" },
+        "keywords": { "type": "string" },
+        "creator": { "type": "string" },
+        "producer": { "type": "string" },
+        "creationDate": { "$ref": "#/$defs/isoDate" },
+        "modificationDate": { "$ref": "#/$defs/isoDate" },
+        "custom": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "outlineNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string" },
+        "pageIndex": { "type": "integer", "minimum": 0 },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/outlineNode" } }
+      }
+    },
+    "fieldNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "fullName", "kind"],
+      "properties": {
+        "name": { "type": "string" },
+        "fullName": { "type": "string" },
+        "kind": { "$ref": "#/$defs/fieldKind" },
+        "value": { "type": "string" },
+        "values": { "type": "array", "items": { "type": "string" } },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/fieldNode" } }
+      }
+    },
+    "fieldKind": {
+      "enum": ["text", "checkBox", "radioButton", "pushButton", "comboBox", "listBox", "signature", "nonTerminal"]
+    },
+    "attachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileName"],
+      "properties": {
+        "fileName": { "type": "string" },
+        "description": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 },
+        "mimeType": { "type": "string" },
+        "data": { "type": "string", "contentEncoding": "base64" }
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "encrypted", "permissions", "pageCount"],
+      "properties": {
+        "version": { "type": "number" },
+        "encrypted": { "type": "boolean" },
+        "permissions": { "$ref": "#/$defs/permissions" },
+        "info": { "$ref": "#/$defs/info" },
+        "xmp": { "type": "string" },
+        "pageCount": { "type": "integer", "minimum": 0 },
+        "outline": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/outlineNode" } },
+        "fields": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/fieldNode" } },
+        "attachments": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/attachment" } }
+      }
+    },
+    "font": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "size", "bold", "italic"],
+      "properties": {
+        "name": { "type": "string" },
+        "size": { "type": "number", "minimum": 0 },
+        "bold": { "type": "boolean" },
+        "italic": { "type": "boolean" }
+      }
+    },
+    "quad": {
+      "description": "x1,y1,x2,y2,x3,y3,x4,y4 in PDF user space (origin lower left, no rotation).",
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": { "type": "number" }
+    },
+    "word": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "box"],
+      "properties": {
+        "text": { "type": "string" },
+        "box": { "$ref": "#/$defs/box" },
+        "font": { "type": "integer", "minimum": 0 },
+        "quads": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/quad" } }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "box"],
+      "properties": {
+        "text": { "type": "string" },
+        "box": { "$ref": "#/$defs/box" },
+        "words": { "type": "array", "items": { "$ref": "#/$defs/word" } }
+      }
+    },
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "box", "segments"],
+      "properties": {
+        "text": { "type": "string" },
+        "box": { "$ref": "#/$defs/box" },
+        "segments": { "type": "array", "items": { "$ref": "#/$defs/segment" } }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "box", "lines"],
+      "properties": {
+        "text": { "type": "string" },
+        "box": { "$ref": "#/$defs/box" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/line" } }
+      }
+    },
+    "imageData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mimeType", "base64", "width", "height", "downscaled"],
+      "properties": {
+        "mimeType": { "enum": ["image/jpeg", "image/png", "application/octet-stream"] },
+        "base64": { "type": "string", "contentEncoding": "base64" },
+        "width": { "type": "integer", "minimum": 0 },
+        "height": { "type": "integer", "minimum": 0 },
+        "downscaled": { "type": "boolean" },
+        "rawFilter": { "enum": ["JPXDecode", "JBIG2Decode"] }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index", "box", "matrix", "pixelWidth", "pixelHeight", "bitsPerComponent", "componentCount",
+        "filters", "stencil", "hasMask", "inline"
+      ],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "box": { "$ref": "#/$defs/box" },
+        "matrix": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "type": "number" } },
+        "pixelWidth": { "type": "integer", "minimum": 0 },
+        "pixelHeight": { "type": "integer", "minimum": 0 },
+        "bitsPerComponent": { "type": "integer", "minimum": 0 },
+        "componentCount": { "type": "integer", "minimum": 0 },
+        "colorSpace": { "type": "string", "minLength": 1 },
+        "filters": { "type": "array", "items": { "type": "string" } },
+        "stencil": { "type": "boolean" },
+        "hasMask": { "type": "boolean" },
+        "inline": { "type": "boolean" },
+        "objectKey": { "type": "string", "pattern": "^[0-9]+ [0-9]+$" },
+        "data": { "$ref": "#/$defs/imageData" },
+        "dataError": { "type": "string" }
+      },
+      "not": { "required": ["data", "dataError"] }
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "box"],
+      "properties": {
+        "kind": { "enum": ["goTo", "uri", "other"] },
+        "box": { "$ref": "#/$defs/box" },
+        "uri": { "type": "string" },
+        "targetPageIndex": { "type": "integer", "minimum": 0 },
+        "words": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    "widget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldName", "kind", "box"],
+      "properties": {
+        "fieldName": { "type": "string" },
+        "kind": { "$ref": "#/$defs/fieldKind" },
+        "value": { "type": "string" },
+        "box": { "$ref": "#/$defs/box" }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "box", "stroked", "filled", "lineWidth"],
+      "properties": {
+        "kind": { "enum": ["line", "rectangle"] },
+        "box": { "$ref": "#/$defs/box" },
+        "from": { "$ref": "#/$defs/point" },
+        "to": { "$ref": "#/$defs/point" },
+        "stroked": { "type": "boolean" },
+        "filled": { "type": "boolean" },
+        "lineWidth": { "type": "number", "minimum": 0 }
+      },
+      "if": { "properties": { "kind": { "const": "line" } }, "required": ["kind"] },
+      "then": { "required": ["from", "to"] },
+      "else": { "not": { "anyOf": [{ "required": ["from"] }, { "required": ["to"] }] } }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "width", "height", "rotation"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "label": { "type": "string" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 },
+        "rotation": { "enum": [0, 90, 180, 270] },
+        "text": { "type": "string" },
+        "fonts": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/font" } },
+        "blocks": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/block" } },
+        "images": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/image" } },
+        "links": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/link" } },
+        "widgets": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/widget" } },
+        "shapes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/shape" } }
+      }
+    }
+  }
+}

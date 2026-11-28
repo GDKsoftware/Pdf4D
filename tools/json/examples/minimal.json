@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0",
+  "producer": "Pdf4D 1.0.0",
+  "options": {
+    "textDetail": "none",
+    "includeFonts": false,
+    "includeQuads": false,
+    "includeImages": false,
+    "includeImageData": false,
+    "includeGraphics": false,
+    "includeAttachmentData": false,
+    "includeXmp": false,
+    "startPage": 0,
+    "endPage": 0
+  },
+  "document": {
+    "version": 1.7,
+    "encrypted": false,
+    "permissions": {
+      "print": true,
+      "modify": true,
+      "extractContent": true,
+      "modifyAnnotations": true,
+      "fillInForm": true,
+      "extractForAccessibility": true,
+      "assembleDocument": true,
+      "printFaithful": true,
+      "ownerPermission": true,
+      "bits": -1
+    },
+    "pageCount": 1
+  },
+  "pages": [
+    {
+      "index": 0,
+      "width": 595.28,
+      "height": 841.89,
+      "rotation": 0
+    }
+  ]
+}
