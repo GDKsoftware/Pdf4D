@@ -16,6 +16,7 @@ uses
   Pdf4D.Content.Operator,
   Pdf4D.Cos.Base,
   Pdf4D.Cos.ObjectKey,
+  Pdf4D.Extract.Content.Interfaces,
   Pdf4D.Extract.Images.Interfaces,
   Pdf4D.Extract.PageSpace,
   Pdf4D.Graphics.Image,
@@ -30,14 +31,40 @@ type
     Key: TCosObjectKey;
   end;
 
+  // The limit of one kind of finding on a page. The first finding over the limit is the one to log; after it the walk has no more
+  // work for that kind.
+  TPdfCollectCap = record
+    Limit: Integer;
+    IsFull: Boolean;
+    // True after Admits refused the first time
+    IsFirstRefusal: Boolean;
+
+    // Whether one more finding fits when Count are held
+    function Admits(const Count: Integer): Boolean;
+  end;
+
+  {$SCOPEDENUMS ON}
+  TPdfPathItemKind = (Segment, Rectangle);
+  {$SCOPEDENUMS OFF}
+
+  // A straight segment (P0 to P1) or a rectangle (the corners P0..P3 in the order of the re operator), after the CTM
+  TPdfPathItem = record
+    Kind: TPdfPathItemKind;
+    P0, P1, P2, P3: TPointF;
+  end;
+
   // Internal. Walks the content of a page (forms included, annotation appearances not) and records what it draws, in page
-  // coordinates. Nothing is painted and no image is decoded to find it. Text is ignored.
+  // coordinates: image placements and, when asked, the lines and rectangles. Nothing is painted and no image is decoded to find
+  // them. Text is ignored, and so is everything inside a Type 3 glyph, because only the page drawer runs glyph procedures.
   TPdfGraphicsCollector = class(TPdfGraphicsEngine)
   public
     const
       NoDecode = -1;
       DecodeAll = -2;
       DefaultMaxImagesPerPage = Pdf4D.Extract.Images.Interfaces.DefaultMaxImagesPerPage;
+      DefaultMaxShapesPerPage = Pdf4D.Extract.Content.Interfaces.DefaultMaxShapesPerPage;
+      // A filled rectangle with a smaller side up to this many points is a rule: a line
+      MaxRuleThickness = 1.5;
 
   private
     FPageIndex: Integer;
@@ -52,8 +79,16 @@ type
     FData: TList<TPdfImageData>;
     // The data of the XObjects decoded in this walk, so that a reused image is decoded once. Keyed by object number and generation.
     FDataOfObject: TDictionary<string, TPdfImageData>;
-    FMaxImages: Integer;
-    FIsFull: Boolean;
+    FImageCap: TPdfCollectCap;
+    FShapeCap: TPdfCollectCap;
+    FLogsLimits: Boolean;
+    FShapes: TList<TPdfContentShape>;
+    // The path under construction, after the CTM. It is kept only when shapes are collected.
+    FPath: TList<TPdfPathItem>;
+    FHasCurrentPoint: Boolean;
+    FCurrentPoint: TPointF;
+    FSubpathStart: TPointF;
+    FPathHasCurve: Boolean;
 
     function IsDecoded(const Index: Integer): Boolean;
     function DataOf(const Image: TPDImage; const Info: TPdfImageInfo): TPdfImageData;
@@ -66,6 +101,24 @@ type
     class procedure DescribeColorSpace(const Image: TPDImage; var Info: TPdfImageInfo); static;
     function DescribeImage(const Image: TPDImage): TPdfImageInfo;
     function TryPlace(var Info: TPdfImageInfo): Boolean;
+    procedure WarnAboutLimit(const Cap: TPdfCollectCap; const What: string);
+    function GetMaxImages: Integer;
+    procedure SetMaxImages(const Value: Integer);
+    function GetMaxShapes: Integer;
+    procedure SetMaxShapes(const Value: Integer);
+    procedure AddPathItem(const Item: TPdfPathItem);
+    procedure ResetPath;
+    procedure PaintPath(const IsStroked, IsFilled: Boolean);
+    function TryAddShape(const Shape: TPdfContentShape): Boolean;
+    function TryAddSegment(const Item: TPdfPathItem; const IsStroked: Boolean): Boolean;
+    function TryAddRectangle(const Item: TPdfPathItem; const IsStroked, IsFilled: Boolean): Boolean;
+    function TryAddRule(const Item: TPdfPathItem; const IsStroked: Boolean): Boolean;
+    function LineShape(const From, To_: TPointF; const IsStroked, IsFilled: Boolean; const LineWidth: Single): TPdfContentShape;
+    // The line width of the graphics state in points, which the CTM scales
+    function StrokeWidth: Single;
+    function IsWorkDone: Boolean;
+    class function Distance(const From, To_: TPointF): Single; static;
+    class function MiddleOf(const First, Second: TPointF): TPointF; static;
 
   protected
     procedure PrepareEngineForPage(const Page: TPDPage); override;
@@ -88,6 +141,8 @@ type
     // The data of the placements, aligned with Images. Only the placements that DecodeIndex selects have data; the others have
     // Format None and no error.
     function Data: TArray<TPdfImageData>;
+    // The shapes found, in the order of drawing, in page coordinates
+    function Shapes: TArray<TPdfContentShape>;
 
     procedure DrawImage(const Image: TPDImage); override;
     procedure AppendRectangle(const P0, P1, P2, P3: TPointF); override;
@@ -104,14 +159,18 @@ type
     procedure ShadingFill(const ShadingName: string); override;
 
     property CollectImages: Boolean read FCollectImages write FCollectImages;
-    // Not used yet: the shapes of a page are collected by a later step
+    // Lines and rectangles: stroked straight segments, filled or stroked rectangles; a path with a curve is dropped as a whole
     property CollectShapes: Boolean read FCollectShapes write FCollectShapes;
     // NoDecode (-1): nothing is decoded; >= 0: the placement with this index is decoded; DecodeAll (-2): all placements are decoded
     property DecodeIndex: Integer read FDecodeIndex write FDecodeIndex;
     // The limit of decoded pixels, as in TPdfRenderOptions: an image over it is read every Nth pixel
     property MaxImagePixels: Int64 read FMaxImagePixels write FMaxImagePixels;
     // The most placements that are listed; the next ones are dropped, with one log line for the page
-    property MaxImages: Integer read FMaxImages write FMaxImages;
+    property MaxImages: Integer read GetMaxImages write SetMaxImages;
+    // The most shapes that are listed; the next ones are dropped, with one log line for the page
+    property MaxShapes: Integer read GetMaxShapes write SetMaxShapes;
+    // False for a walk that repeats an earlier one, so that the log has the limit line of the page once
+    property LogsLimits: Boolean read FLogsLimits write FLogsLimits;
   end;
 
 implementation
@@ -167,6 +226,18 @@ begin
   end;
 end;
 
+{ TPdfCollectCap }
+
+function TPdfCollectCap.Admits(const Count: Integer): Boolean;
+begin
+  Result := (Count < Limit);
+  IsFirstRefusal := ((not Result) and (not IsFull));
+  if not Result then
+  begin
+    IsFull := True;
+  end;
+end;
+
 { TPdfGraphicsCollector }
 
 constructor TPdfGraphicsCollector.Create(const PageIndex: Integer);
@@ -176,7 +247,11 @@ begin
   FImages := TList<TPdfImageInfo>.Create;
   FData := TList<TPdfImageData>.Create;
   FDataOfObject := TDictionary<string, TPdfImageData>.Create;
-  FMaxImages := DefaultMaxImagesPerPage;
+  FImageCap.Limit := DefaultMaxImagesPerPage;
+  FShapeCap.Limit := DefaultMaxShapesPerPage;
+  FLogsLimits := True;
+  FShapes := TList<TPdfContentShape>.Create;
+  FPath := TList<TPdfPathItem>.Create;
   FCollectImages := True;
   FDecodeIndex := NoDecode;
   FMaxImagePixels := DefaultMaxImagePixels;
@@ -185,6 +260,8 @@ end;
 
 destructor TPdfGraphicsCollector.Destroy;
 begin
+  FPath.Free;
+  FShapes.Free;
   FDataOfObject.Free;
   FData.Free;
   FImages.Free;
@@ -230,9 +307,51 @@ begin
   Result := FData.ToArray;
 end;
 
+function TPdfGraphicsCollector.Shapes: TArray<TPdfContentShape>;
+begin
+  Result := FShapes.ToArray;
+end;
+
+function TPdfGraphicsCollector.GetMaxImages: Integer;
+begin
+  Result := FImageCap.Limit;
+end;
+
+procedure TPdfGraphicsCollector.SetMaxImages(const Value: Integer);
+begin
+  FImageCap.Limit := Value;
+end;
+
+function TPdfGraphicsCollector.GetMaxShapes: Integer;
+begin
+  Result := FShapeCap.Limit;
+end;
+
+procedure TPdfGraphicsCollector.SetMaxShapes(const Value: Integer);
+begin
+  FShapeCap.Limit := Value;
+end;
+
+// Every kind that is collected has reached its limit: the rest of the page cannot add anything
+function TPdfGraphicsCollector.IsWorkDone: Boolean;
+begin
+  const IsImagesDone = ((not FCollectImages) or FImageCap.IsFull);
+  const IsShapesDone = ((not FCollectShapes) or FShapeCap.IsFull);
+  Result := ((FCollectImages or FCollectShapes) and IsImagesDone and IsShapesDone);
+end;
+
 function TPdfGraphicsCollector.StopRequested: Boolean;
 begin
-  Result := ((FDecodeIndex >= 0) and (FImages.Count > FDecodeIndex));
+  const IsImageFound = ((FDecodeIndex >= 0) and (FImages.Count > FDecodeIndex));
+  Result := (IsImageFound or IsWorkDone);
+end;
+
+procedure TPdfGraphicsCollector.WarnAboutLimit(const Cap: TPdfCollectCap; const What: string);
+begin
+  if FLogsLimits and Cap.IsFirstRefusal then
+  begin
+    LogWarning('The page has more than %d %s: the others are not listed', [Cap.Limit, What]);
+  end;
 end;
 
 function TPdfGraphicsCollector.IsDecoded(const Index: Integer): Boolean;
@@ -491,13 +610,9 @@ begin
     Exit;
   end;
 
-  if FImages.Count >= FMaxImages then
+  if not FImageCap.Admits(FImages.Count) then
   begin
-    if not FIsFull then
-    begin
-      FIsFull := True;
-      LogWarning('The page has more than %d images: the others are not listed', [FMaxImages]);
-    end;
+    WarnAboutLimit(FImageCap, 'images');
     Exit;
   end;
 
@@ -518,50 +633,218 @@ begin
   end;
 end;
 
-procedure TPdfGraphicsCollector.AppendRectangle(const P0, P1, P2, P3: TPointF);
+procedure TPdfGraphicsCollector.AddPathItem(const Item: TPdfPathItem);
 begin
+  // One item more than the limit is enough to see that the limit is passed, whatever the path holds beyond that
+  const HasRoom = (FPath.Count <= FShapeCap.Limit);
+  if FCollectShapes and HasRoom then
+  begin
+    FPath.Add(Item);
+  end;
 end;
 
+procedure TPdfGraphicsCollector.ResetPath;
+begin
+  FPath.Clear;
+  FPathHasCurve := False;
+  FHasCurrentPoint := False;
+end;
+
+procedure TPdfGraphicsCollector.AppendRectangle(const P0, P1, P2, P3: TPointF);
+begin
+  var Item: TPdfPathItem;
+  Item.Kind := TPdfPathItemKind.Rectangle;
+  Item.P0 := P0;
+  Item.P1 := P1;
+  Item.P2 := P2;
+  Item.P3 := P3;
+  AddPathItem(Item);
+  FCurrentPoint := P0;
+  FSubpathStart := P0;
+  FHasCurrentPoint := True;
+end;
+
+// A clip does not paint; the path is dropped by the n that follows it, or painted by the operator that follows it
 procedure TPdfGraphicsCollector.Clip(const FillRule: TPdfFillRule);
 begin
 end;
 
 procedure TPdfGraphicsCollector.MoveTo(const X, Y: Single);
 begin
+  FCurrentPoint := TPointF.Create(X, Y);
+  FSubpathStart := FCurrentPoint;
+  FHasCurrentPoint := True;
 end;
 
 procedure TPdfGraphicsCollector.LineTo(const X, Y: Single);
 begin
+  var Item: TPdfPathItem;
+  Item.Kind := TPdfPathItemKind.Segment;
+  Item.P0 := FCurrentPoint;
+  Item.P1 := TPointF.Create(X, Y);
+  AddPathItem(Item);
+  FCurrentPoint := Item.P1;
 end;
 
 procedure TPdfGraphicsCollector.CurveTo(const X1, Y1, X2, Y2, X3, Y3: Single);
 begin
+  FPathHasCurve := True;
+  FCurrentPoint := TPointF.Create(X3, Y3);
 end;
 
 function TPdfGraphicsCollector.TryGetCurrentPoint(out Point: TPointF): Boolean;
 begin
-  Point := TPointF.Create(0, 0);
-  Result := False;
+  Point := FCurrentPoint;
+  Result := FHasCurrentPoint;
 end;
 
 procedure TPdfGraphicsCollector.ClosePath;
 begin
+  const IsOpen = (FHasCurrentPoint and (FCurrentPoint <> FSubpathStart));
+  if IsOpen then
+  begin
+    var Item: TPdfPathItem;
+    Item.Kind := TPdfPathItemKind.Segment;
+    Item.P0 := FCurrentPoint;
+    Item.P1 := FSubpathStart;
+    AddPathItem(Item);
+  end;
+  FCurrentPoint := FSubpathStart;
 end;
 
 procedure TPdfGraphicsCollector.EndPath;
 begin
+  ResetPath;
+end;
+
+class function TPdfGraphicsCollector.Distance(const From, To_: TPointF): Single;
+begin
+  const DeltaX = To_.X - From.X;
+  const DeltaY = To_.Y - From.Y;
+  Result := Sqrt(DeltaX * DeltaX + DeltaY * DeltaY);
+end;
+
+class function TPdfGraphicsCollector.MiddleOf(const First, Second: TPointF): TPointF;
+begin
+  Result := TPointF.Create((First.X + Second.X) / 2, (First.Y + Second.Y) / 2);
+end;
+
+function TPdfGraphicsCollector.StrokeWidth: Single;
+begin
+  const Matrix = GraphicsState.CurrentTransformationMatrix;
+  const Scale = Sqrt(Abs(Matrix.ScaleX * Matrix.ScaleY - Matrix.ShearX * Matrix.ShearY));
+  Result := RenderState.LineWidth * Scale;
+end;
+
+function TPdfGraphicsCollector.TryAddShape(const Shape: TPdfContentShape): Boolean;
+begin
+  Result := FShapeCap.Admits(FShapes.Count);
+  if Result then
+  begin
+    FShapes.Add(Shape);
+  end
+  else
+  begin
+    WarnAboutLimit(FShapeCap, 'shapes');
+  end;
+end;
+
+// From and To_ are after the CTM; the shape is in page coordinates
+function TPdfGraphicsCollector.LineShape(const From, To_: TPointF; const IsStroked, IsFilled: Boolean; const LineWidth: Single): TPdfContentShape;
+begin
+  Result := Default(TPdfContentShape);
+  Result.Kind := TPdfShapeKind.Line;
+  Result.From := FSpace.ToPage(From);
+  Result.To_ := FSpace.ToPage(To_);
+  Result.Box := TRectF.Create(Min(Result.From.X, Result.To_.X), Min(Result.From.Y, Result.To_.Y), Max(Result.From.X, Result.To_.X),
+    Max(Result.From.Y, Result.To_.Y));
+  Result.Stroked := IsStroked;
+  Result.Filled := IsFilled;
+  Result.LineWidth := LineWidth;
+end;
+
+// A segment that has a length and is stroked is a line; a filled path that is not a rectangle is no shape
+function TPdfGraphicsCollector.TryAddSegment(const Item: TPdfPathItem; const IsStroked: Boolean): Boolean;
+begin
+  const IsLine = (IsStroked and (Item.P0 <> Item.P1));
+  Result := ((not IsLine) or TryAddShape(LineShape(Item.P0, Item.P1, True, False, StrokeWidth)));
+end;
+
+// A filled rectangle with a thin side is a rule: a line along its long axis, as wide as its short side
+function TPdfGraphicsCollector.TryAddRule(const Item: TPdfPathItem; const IsStroked: Boolean): Boolean;
+begin
+  const Width = Distance(Item.P0, Item.P1);
+  const Height = Distance(Item.P0, Item.P3);
+  if Width <= Height then
+  begin
+    Result := TryAddShape(LineShape(MiddleOf(Item.P0, Item.P1), MiddleOf(Item.P3, Item.P2), IsStroked, True, Width));
+  end
+  else
+  begin
+    Result := TryAddShape(LineShape(MiddleOf(Item.P0, Item.P3), MiddleOf(Item.P1, Item.P2), IsStroked, True, Height));
+  end;
+end;
+
+function TPdfGraphicsCollector.TryAddRectangle(const Item: TPdfPathItem; const IsStroked, IsFilled: Boolean): Boolean;
+begin
+  const IsRule = (IsFilled and (Min(Distance(Item.P0, Item.P1), Distance(Item.P0, Item.P3)) <= MaxRuleThickness));
+  if IsRule then
+  begin
+    Exit(TryAddRule(Item, IsStroked));
+  end;
+
+  var Shape := Default(TPdfContentShape);
+  Shape.Kind := TPdfShapeKind.Rectangle;
+  Shape.Box := FSpace.BoundsOf([Item.P0, Item.P1, Item.P2, Item.P3]);
+  Shape.Stroked := IsStroked;
+  Shape.Filled := IsFilled;
+  if IsStroked then
+  begin
+    Shape.LineWidth := StrokeWidth;
+  end;
+  Result := TryAddShape(Shape);
+end;
+
+// The path is painted and is gone after that. A path with a curve gives nothing; once the shape limit is reached the rest of the path
+// is not looked at.
+procedure TPdfGraphicsCollector.PaintPath(const IsStroked, IsFilled: Boolean);
+begin
+  try
+    if FCollectShapes and (not FPathHasCurve) then
+    begin
+      for var Item in FPath do
+      begin
+        var IsAdded: Boolean;
+        case Item.Kind of
+          TPdfPathItemKind.Segment  : IsAdded := TryAddSegment(Item, IsStroked);
+          TPdfPathItemKind.Rectangle: IsAdded := TryAddRectangle(Item, IsStroked, IsFilled);
+        else
+          raise ENotSupportedException.CreateFmt('Unsupported path item: %d', [Ord(Item.Kind)]);
+        end;
+        if not IsAdded then
+        begin
+          Break;
+        end;
+      end;
+    end;
+  finally
+    ResetPath;
+  end;
 end;
 
 procedure TPdfGraphicsCollector.StrokePath;
 begin
+  PaintPath(True, False);
 end;
 
 procedure TPdfGraphicsCollector.FillPath(const FillRule: TPdfFillRule);
 begin
+  PaintPath(False, True);
 end;
 
 procedure TPdfGraphicsCollector.FillAndStrokePath(const FillRule: TPdfFillRule);
 begin
+  PaintPath(True, True);
 end;
 
 procedure TPdfGraphicsCollector.ShadingFill(const ShadingName: string);

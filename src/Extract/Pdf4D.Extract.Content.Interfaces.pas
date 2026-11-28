@@ -16,6 +16,10 @@ uses
   Pdf4D.Model.Field,
   Pdf4D.Text.PositionedText;
 
+const
+  // The shapes that one page lists; the ones after them are dropped
+  DefaultMaxShapesPerPage = 100000;
+
 type
   {$SCOPEDENUMS ON}
   // None: no text; PlainText: the Text of the page only; Lines: blocks, lines and segments; Words: the words as well
@@ -34,9 +38,10 @@ type
     // 1-based and inclusive; 0 is the first and the last page
     StartPage: Integer;
     EndPage: Integer;
-    // The limit of decoded pixels of an image and the most image placements that a page lists
+    // The limit of decoded pixels of an image, the most image placements and the most shapes that a page lists
     MaxImagePixels: Int64;
     MaxImagesPerPage: Integer;
+    MaxShapesPerPage: Integer;
 
     // Words, fonts on, quads off, images on, graphics off, all pages
     class function Default: TPdfContentOptions; static;
@@ -115,9 +120,17 @@ type
     Text: string;
     Fonts: TArray<TPdfContentFont>;
     Blocks: TArray<TPdfContentBlock>;
+    // Filled when IncludeImages is set; the placements in the order of drawing. An image of an optional content layer that is switched
+    // off is listed as well: the list says what the page content holds, not what is shown.
     Images: TArray<TPdfImageInfo>;
+    // The links of the page; WordIndexes is empty unless the text detail is Words
     Links: TArray<TPdfContentLink>;
+    // The widgets of the form fields that sit on this page, in the order of the field tree
     Widgets: TArray<TPdfContentWidget>;
+    // Filled when IncludeGraphics is set; in the order of drawing, and, as the images, including the shapes of optional content layers
+    // that are switched off. A stroked straight segment is a Line (From and To_), a filled or stroked rectangle is a Rectangle (Box), and a
+    // filled rectangle with a smaller side up to 1.5 pt is a Line along its long axis whose LineWidth is that side. A Line has the box
+    // of its end points in Box. A path with a curve gives nothing; nothing is taken from a Type 3 glyph.
     Shapes: TArray<TPdfContentShape>;
 
 {$IFDEF PDF4D_TESTS}
@@ -248,6 +261,7 @@ begin
   Result.EndPage := 0;
   Result.MaxImagePixels := DefaultMaxImagePixels;
   Result.MaxImagesPerPage := DefaultMaxImagesPerPage;
+  Result.MaxShapesPerPage := DefaultMaxShapesPerPage;
 end;
 
 function TPdfContentOptions.FirstPageIndex: Integer;

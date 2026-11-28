@@ -133,6 +133,8 @@ function TPdfPageImages.Decoded(const Decode: Integer): TArray<TPdfImageData>;
 begin
   const Collector = NewCollector;
   try
+    // The listing walk has said that the page is over a limit; this one does not say it again
+    Collector.LogsLimits := False;
     Collector.DecodeIndex := Decode;
     Collector.ProcessPage(FModelPage.ModelPage);
     Result := Collector.Data;

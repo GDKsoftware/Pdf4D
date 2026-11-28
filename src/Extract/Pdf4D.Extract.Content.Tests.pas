@@ -182,6 +182,7 @@ begin
   Assert.AreEqual(0, Options.EndPage);
   Assert.AreEqual(Int64(64 * 1024 * 1024), Options.MaxImagePixels);
   Assert.AreEqual(100000, Options.MaxImagesPerPage);
+  Assert.AreEqual(100000, Options.MaxShapesPerPage);
 end;
 
 procedure TPdfContentTests.TestDocumentInfoAndVersion;

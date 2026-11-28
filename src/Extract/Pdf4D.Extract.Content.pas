@@ -27,7 +27,9 @@ uses
   Pdf4D.Api.Outline.Interfaces,
   Pdf4D.Api.Page.Interfaces,
   Pdf4D.Api.TextOptions,
+  Pdf4D.Extract.Content.Annotations,
   Pdf4D.Extract.Content.Text,
+  Pdf4D.Extract.GraphicsCollector,
   Pdf4D.Extract.Images,
   Pdf4D.Extract.Images.Interfaces,
   Pdf4D.Extract.PageSpace,
@@ -43,6 +45,7 @@ type
     FDocument: IPdfDocument;
     FOptions: TPdfContentOptions;
     FContent: TPdfDocumentContent;
+    FWidgets: TPdfWidgetIndex;
 
     class function NormalizedRotation(const Rotation: Integer): Integer; static;
     class function PermissionsOf(const Permissions: IPdfPermissions): TPdfContentPermissions; static;
@@ -57,6 +60,9 @@ type
     procedure FillText(const Content: TPdfPageContent; const Page: IPdfPage);
     procedure FillTextWithBlocks(const Content: TPdfPageContent; const Page: IPdfPage);
     procedure FillPageFields(const Content: TPdfPageContent; const Page: IPdfPage);
+    procedure FillAnnotations(const Content: TPdfPageContent; const Page: IPdfPage);
+    function NewCollector(const Page: IPdfPage): TPdfGraphicsCollector;
+    procedure FillGraphics(const Content: TPdfPageContent; const Page: IPdfPage);
 
   public
     constructor Create(const Document: IPdfDocument; const Options: TPdfContentOptions);
@@ -99,6 +105,7 @@ end;
 
 destructor TPdfContentReader.Destroy;
 begin
+  FWidgets.Free;
   FContent.Free;
   inherited;
 end;
@@ -275,6 +282,58 @@ begin
   Content.Rotation := NormalizedRotation(Page.Rotation);
 end;
 
+procedure TPdfContentReader.FillAnnotations(const Content: TPdfPageContent; const Page: IPdfPage);
+begin
+  if not Assigned(FWidgets) then
+  begin
+    FWidgets := TPdfWidgetIndex.Create((FDocument as IPdfDocumentModel).ModelDocument);
+  end;
+
+  const Space = TPdfPageSpace.Create(Page.CropBox, Page.Rotation);
+  Content.Links := TPdfContentLinks.Build(Page, Space, Content.Blocks);
+  Content.Widgets := FWidgets.WidgetsOf(Page.Index, Space);
+end;
+
+function TPdfContentReader.NewCollector(const Page: IPdfPage): TPdfGraphicsCollector;
+begin
+  Result := TPdfGraphicsCollector.Create(Page.Index);
+  Result.CollectImages := FOptions.IncludeImages;
+  Result.CollectShapes := FOptions.IncludeGraphics;
+  Result.MaxImagePixels := FOptions.MaxImagePixels;
+  Result.MaxImages := FOptions.MaxImagesPerPage;
+  Result.MaxShapes := FOptions.MaxShapesPerPage;
+end;
+
+// One walk of the page gives the images and the shapes, so the limits are reached, and logged, once for the page
+procedure TPdfContentReader.FillGraphics(const Content: TPdfPageContent; const Page: IPdfPage);
+begin
+  if not (FOptions.IncludeImages or FOptions.IncludeGraphics) then
+  begin
+    Exit;
+  end;
+
+  var ModelPage: IPdfPageModel;
+  if not Supports(Page, IPdfPageModel, ModelPage) then
+  begin
+    raise EArgumentException.Create('The page does not come from this library');
+  end;
+
+  const Collector = NewCollector(Page);
+  try
+    Collector.ProcessPage(ModelPage.ModelPage);
+    if FOptions.IncludeImages then
+    begin
+      Content.Images := Collector.Images;
+    end;
+    if FOptions.IncludeGraphics then
+    begin
+      Content.Shapes := Collector.Shapes;
+    end;
+  finally
+    Collector.Free;
+  end;
+end;
+
 function TPdfContentReader.ReadPage(const Index: Integer): TPdfPageContent;
 begin
   const Page = FDocument.Page(Index);
@@ -283,6 +342,8 @@ begin
   try
     FillPageFields(Result, Page);
     FillText(Result, Page);
+    FillAnnotations(Result, Page);
+    FillGraphics(Result, Page);
   except
     Result.Free;
     raise;

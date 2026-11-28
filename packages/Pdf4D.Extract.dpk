@@ -45,6 +45,7 @@ contains
   Pdf4D.Extract.Images in '..\src\Extract\Pdf4D.Extract.Images.pas',
   Pdf4D.Extract.Content.Interfaces in '..\src\Extract\Pdf4D.Extract.Content.Interfaces.pas',
   Pdf4D.Extract.Content.Text in '..\src\Extract\Pdf4D.Extract.Content.Text.pas',
+  Pdf4D.Extract.Content.Annotations in '..\src\Extract\Pdf4D.Extract.Content.Annotations.pas',
   Pdf4D.Extract.Content in '..\src\Extract\Pdf4D.Extract.Content.pas';
 
 end.

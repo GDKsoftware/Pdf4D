@@ -7,6 +7,9 @@ images-filters: images with DCT, Flate, Flate and DCT, CCITT, Indexed, CMYK, ICC
                 a JPX stream that is not valid JPEG 2000 (the files are only listed, not decoded, by the image listing).
 text-rotated:   the words LL, LR, UR and UL at the four corners of the CropBox, on pages with /Rotate 0, 90, 180 and 270 and a CropBox with an
                 offset, and a fifth page with a negative CropBox.
+shapes:         five pages: stroked lines, rectangles and thin filled rectangles, curves, a Type 3 font with path glyphs and 200 000 small
+                rectangles.
+links-widgets:  URI, GoTo and named links over words, a text field, a check box and a field with two widgets on two pages (one without /P).
 Run this script again and the bytes are the same. The CCITT stream comes from tests/corpus/generated/render/ccitt.pdf.
 """
 import importlib.util
@@ -180,9 +183,78 @@ def images_undecodable():
     write('images-undecodable', doc)
 
 
+# ----------------------------------------------------------------------------------------------------------- shapes
+def shapes():
+    doc = Doc()
+    # Page 0: a table of stroked lines and a polyline; the page is 400 x 400 so that the page y is 400 minus the user y
+    lines = ['1 w 50 300 m 250 300 l S', '50 200 m 250 200 l S', '50 300 m 50 200 l S', '250 300 m 250 200 l S',
+             '3 w 100 100 m 150 100 l 150 150 l S']
+    doc.page(chr(10).join(lines), '', '0 0 400 400')
+    # Page 1: rectangles and thin filled rectangles
+    rects = ['2 w 60 60 80 40 re S', '0 0 1 rg 160 60 50 40 re f', '3 w 0 1 0 rg 260 60 60 40 re B',
+             '0 g 20 150 200 0.5 re f', '300 100 1 100 re f', '30 250 100 1.5 re f', '30 270 100 1.6 re f', '1 w 20 20 m 40 20 l 40 40 l h S']
+    doc.page(chr(10).join(rects), '', '0 0 400 400')
+    # Page 2: a curve, a path with lines and a curve, a path of a rectangle and a curve, and one plain line
+    curves = ['1 w 300 300 m 350 350 380 300 350 250 c S', '20 20 m 60 20 l 60 60 80 80 100 60 c S',
+              '120 120 40 40 re 200 200 m 220 230 240 230 260 200 c S', '20 380 m 380 380 l S']
+    doc.page(chr(10).join(curves), '', '0 0 400 400')
+    # Page 3: a Type 3 font whose glyph is a filled square, shown three times, and one line
+    glyph = doc.stream('', '1000 0 0 0 1000 1000 d1 0 0 800 800 re f')
+    font = doc.add('<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /sq %d 0 R >> '
+                   '/Encoding << /Type /Encoding /Differences [97 /sq] >> /FirstChar 97 /LastChar 97 /Widths [1000] >>' % glyph)
+    doc.page('BT /T3 20 Tf 100 300 Td (aaa) Tj ET 1 w 20 20 m 100 20 l S', '/Font << /T3 %d 0 R >>' % font, '0 0 400 400')
+    # Page 4: 200 000 small rectangles
+    flood = chr(10).join('%d %d 3 3 re f' % (10 + (index % 100) * 3, 10 + (index // 100 % 100) * 3) for index in range(200000))
+    contents = doc.stream('', flood, True)
+    number = doc.add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents %d 0 R /Resources << >> >>' % contents)
+    doc.pages.append(number)
+    write('shapes', doc)
+
+
+# ------------------------------------------------------------------------------------------------------ links-widgets
+def links_widgets():
+    doc = Doc()
+    font = doc.add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+    # The annotations come first so that the numbers of the pages can be worked out: 9 annotations and fields, then the two pages
+    base = doc.next_number
+    count = 11
+    page0 = base + count + 1
+    page1 = base + count + 3
+    annot = '/Type /Annot /Subtype /Link /Border [0 0 0]'
+    objects = [
+        '<< %s /Rect [44 295 82 314] /A << /S /URI /URI (https://example.com/pdf4d) >> >>' % annot,
+        '<< %s /Rect [18 245 46 262] /Dest [%d 0 R /Fit] >>' % (annot, page1),
+        '<< %s /Rect [18 195 100 212] /A << /S /Named /N /NextPage >> >>' % annot,
+        # The text field name; field and widget in one dictionary
+        '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Kees) /Rect [20 100 120 120] /P %d 0 R >>' % page0,
+        '<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /V /Yes /AS /Yes /Rect [20 60 40 80] /P %d 0 R >>' % page0,
+        # The field with two widgets: the first has /P, the second has none and is found in /Annots of its page
+        '<< /FT /Tx /T (both) /V (shared) /Kids [%d 0 R %d 0 R] >>' % (base + 6, base + 7),
+        '<< /Type /Annot /Subtype /Widget /Parent %d 0 R /Rect [200 100 300 120] /P %d 0 R >>' % (base + 5, page0),
+        '<< /Type /Annot /Subtype /Widget /Parent %d 0 R /Rect [100 250 200 280] >>' % (base + 5),
+        # A widget that no page lists and that has no /P: it is left out of the model
+        '<< /Type /Annot /Subtype /Widget /FT /Tx /T (orphan) /V (lost) /Rect [10 10 50 30] >>',
+        # A field without a rectangle
+        '<< /FT /Tx /T (hidden) /V (none) >>',
+        '<< /FT /Sig /T (signature) /Rect [300 300 380 340] /P %d 0 R /Subtype /Widget /Type /Annot >>' % page0,
+    ]
+    assert len(objects) == count
+    for body in objects:
+        doc.add(body)
+    content0 = 'BT /F1 12 Tf 20 300 Td (Visit Pdf4D today) Tj ET BT /F1 12 Tf 20 250 Td (Next page) Tj ET BT /F1 12 Tf 20 200 Td (Named link) Tj ET'
+    annots0 = ' '.join('%d 0 R' % (base + index) for index in (0, 1, 2, 3, 4, 6, 10))
+    assert doc.page(content0, '/Font << /F1 %d 0 R >>' % font, '0 0 400 400', extra='/Annots [%s]' % annots0) == page0
+    assert doc.page('BT /F1 12 Tf 60 340 Td (Second page) Tj ET', '/Font << /F1 %d 0 R >>' % font, '0 0 400 400',
+                    extra='/CropBox [50 100 350 400] /Annots [%d 0 R]' % (base + 7)) == page1
+    doc.catalog_extra = '/AcroForm << /Fields [%s] >>' % ' '.join('%d 0 R' % (base + index) for index in (3, 4, 5, 8, 9, 10))
+    write('links-widgets', doc)
+
+
 if __name__ == '__main__':
     images_rotated()
     text_rotated()
     images_reuse()
     images_filters()
     images_undecodable()
+    shapes()
+    links_widgets()

@@ -1,0 +1,87 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R 8 0 R 9 0 R 12 0 R 13 0 R 14 0 R] >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [16 0 R 18 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [44 295 82 314] /A << /S /URI /URI (https://example.com/pdf4d) >> >>
+endobj
+5 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [18 245 46 262] /Dest [18 0 R /Fit] >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [18 195 100 212] /A << /S /Named /N /NextPage >> >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Kees) /Rect [20 100 120 120] /P 16 0 R >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /V /Yes /AS /Yes /Rect [20 60 40 80] /P 16 0 R >>
+endobj
+9 0 obj
+<< /FT /Tx /T (both) /V (shared) /Kids [10 0 R 11 0 R] >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [200 100 300 120] /P 16 0 R >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [100 250 200 280] >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (orphan) /V (lost) /Rect [10 10 50 30] >>
+endobj
+13 0 obj
+<< /FT /Tx /T (hidden) /V (none) >>
+endobj
+14 0 obj
+<< /FT /Sig /T (signature) /Rect [300 300 380 340] /P 16 0 R /Subtype /Widget /Type /Annot >>
+endobj
+15 0 obj
+<<  /Length 131 >>
+stream
+BT /F1 12 Tf 20 300 Td (Visit Pdf4D today) Tj ET BT /F1 12 Tf 20 250 Td (Next page) Tj ET BT /F1 12 Tf 20 200 Td (Named link) Tj ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents 15 0 R /Resources << /Font << /F1 3 0 R >> >> /Annots [4 0 R 5 0 R 6 0 R 7 0 R 8 0 R 10 0 R 14 0 R] >>
+endobj
+17 0 obj
+<<  /Length 42 >>
+stream
+BT /F1 12 Tf 60 340 Td (Second page) Tj ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents 17 0 R /Resources << /Font << /F1 3 0 R >> >> /CropBox [50 100 350 400] /Annots [11 0 R] >>
+endobj
+xref
+0 19
+0000000000 65535 f 
+0000000009 00000 n 
+0000000123 00000 n 
+0000000188 00000 n 
+0000000258 00000 n 
+0000000395 00000 n 
+0000000502 00000 n 
+0000000622 00000 n 
+0000000734 00000 n 
+0000000852 00000 n 
+0000000925 00000 n 
+0000001025 00000 n 
+0000001115 00000 n 
+0000001217 00000 n 
+0000001269 00000 n 
+0000001379 00000 n 
+0000001563 00000 n 
+0000001745 00000 n 
+0000001839 00000 n 
+trailer
+<< /Size 19 /Root 1 0 R >>
+startxref
+2010
+%%EOF
