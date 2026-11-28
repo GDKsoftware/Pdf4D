@@ -13,7 +13,10 @@ type
   public
     // The images of a page with their place. The result keeps the page, and so its document, alive. The page must come from this
     // library; anything else raises EArgumentException.
-    class function OfPage(const Page: IPdfPage): IPdfPageImages; static;
+    class function OfPage(const Page: IPdfPage): IPdfPageImages; overload; static;
+    // The same under the limits of the caller: the decoded pixels of an image (a larger one is read every Nth pixel) and the placements
+    // that the page lists
+    class function OfPage(const Page: IPdfPage; const MaxImagePixels: Int64; const MaxImagesPerPage: Integer): IPdfPageImages; overload; static;
   end;
 
 implementation
@@ -22,7 +25,8 @@ uses
   System.SysUtils,
   Pdf4D.Api.DocumentModel.Interfaces,
   Pdf4D.Extract.GraphicsCollector,
-  Pdf4D.Model.Page;
+  Pdf4D.Model.Page,
+  Pdf4D.Render.Options;
 
 type
   TPdfPageImages = class(TInterfacedObject, IPdfPageImages)
@@ -31,14 +35,17 @@ type
     FModelPage: IPdfPageModel;
     FImages: TArray<TPdfImageInfo>;
     FIsListed: Boolean;
+    FMaxImagePixels: Int64;
+    FMaxImagesPerPage: Integer;
 
     procedure List;
+    function NewCollector: TPdfGraphicsCollector;
     // Walks the page again with the placements in Decode decoded
     function Decoded(const Decode: Integer): TArray<TPdfImageData>;
     procedure CheckIndex(const Index: Integer);
 
   public
-    constructor Create(const Page: IPdfPage; const ModelPage: IPdfPageModel);
+    constructor Create(const Page: IPdfPage; const ModelPage: IPdfPageModel; const MaxImagePixels: Int64; const MaxImagesPerPage: Integer);
 
     function Images: TArray<TPdfImageInfo>;
     function GetData(const Index: Integer): TPdfImageData;
@@ -52,6 +59,11 @@ resourcestring
 
 class function TPdfImages.OfPage(const Page: IPdfPage): IPdfPageImages;
 begin
+  Result := OfPage(Page, DefaultMaxImagePixels, DefaultMaxImagesPerPage);
+end;
+
+class function TPdfImages.OfPage(const Page: IPdfPage; const MaxImagePixels: Int64; const MaxImagesPerPage: Integer): IPdfPageImages;
+begin
   if not Assigned(Page) then
   begin
     raise EArgumentNilException.Create('Page');
@@ -63,16 +75,25 @@ begin
     raise EArgumentException.Create('The page does not come from this library');
   end;
 
-  Result := TPdfPageImages.Create(Page, ModelPage);
+  Result := TPdfPageImages.Create(Page, ModelPage, MaxImagePixels, MaxImagesPerPage);
 end;
 
 { TPdfPageImages }
 
-constructor TPdfPageImages.Create(const Page: IPdfPage; const ModelPage: IPdfPageModel);
+constructor TPdfPageImages.Create(const Page: IPdfPage; const ModelPage: IPdfPageModel; const MaxImagePixels: Int64; const MaxImagesPerPage: Integer);
 begin
   inherited Create;
   FPage := Page;
   FModelPage := ModelPage;
+  FMaxImagePixels := MaxImagePixels;
+  FMaxImagesPerPage := MaxImagesPerPage;
+end;
+
+function TPdfPageImages.NewCollector: TPdfGraphicsCollector;
+begin
+  Result := TPdfGraphicsCollector.Create(FPage.Index);
+  Result.MaxImagePixels := FMaxImagePixels;
+  Result.MaxImages := FMaxImagesPerPage;
 end;
 
 procedure TPdfPageImages.List;
@@ -82,7 +103,7 @@ begin
     Exit;
   end;
 
-  const Collector = TPdfGraphicsCollector.Create(FPage.Index);
+  const Collector = NewCollector;
   try
     Collector.ProcessPage(FModelPage.ModelPage);
     FImages := Collector.Images;
@@ -110,7 +131,7 @@ end;
 
 function TPdfPageImages.Decoded(const Decode: Integer): TArray<TPdfImageData>;
 begin
-  const Collector = TPdfGraphicsCollector.Create(FPage.Index);
+  const Collector = NewCollector;
   try
     Collector.DecodeIndex := Decode;
     Collector.ProcessPage(FModelPage.ModelPage);

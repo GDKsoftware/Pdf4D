@@ -91,6 +91,8 @@
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.Images.Interfaces.pas"/>
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.GraphicsCollector.pas"/>
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.Images.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Interfaces.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

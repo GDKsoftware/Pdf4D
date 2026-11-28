@@ -418,8 +418,11 @@
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.Images.Interfaces.pas"/>
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.GraphicsCollector.pas"/>
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.Images.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Interfaces.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.pas"/>
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.PageSpace.Tests.pas"/>
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.Images.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Tests.pas"/>
         <DCCReference Include="Support\Pdf4D.Tests.Png.pas"/>
         <DCCReference Include="Support\Pdf4D.Tests.Png.Tests.pas"/>
         <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Image.SampledReader.Tests.pas"/>

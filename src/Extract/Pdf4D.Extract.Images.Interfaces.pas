@@ -9,6 +9,10 @@ uses
   System.SysUtils,
   Pdf4D.Common.Matrix;
 
+const
+  // The placements that one page lists; the ones after them are dropped
+  DefaultMaxImagesPerPage = 100000;
+
 type
   // One placement of an image on a page. The same XObject drawn twice gives two records with the same ObjectNumber and Generation.
   TPdfImageInfo = record

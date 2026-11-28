@@ -1,0 +1,415 @@
+// Copyright 2026 GDK Software
+// Licensed under the Apache License, Version 2.0; see the LICENSE file.
+unit Pdf4D.Extract.Content.Tests;
+
+{$EXCESSPRECISION OFF}
+
+interface
+
+uses
+  System.Classes,
+  System.SysUtils,
+  System.Generics.Collections,
+  DUnitX.TestFramework,
+  Pdf4D.Api.Document.Interfaces,
+  Pdf4D.Extract.Content.Interfaces;
+
+type
+  [TestFixture]
+  TPdfContentTests = class
+  private
+    const Tolerance = 0.01;
+
+  private
+    // The streams of the built documents; a document reads its stream until it is released
+    FStreams: TObjectList<TStream>;
+    FDocument: IPdfDocument;
+    FReader: IPdfContentReader;
+
+    // Two pages: page 0 is 200 x 200 with the lines "Second" and "First" drawn in that order; page 1 has a CropBox of 100 x 200 at
+    // (10, 20) and /Rotate 90. The catalog has an outline, a form, an attachment, XMP metadata and page labels.
+    function BuiltDocument: IPdfDocument;
+    function OpenReader(const Options: TPdfContentOptions): IPdfContentReader;
+    procedure ReadPageTooHigh;
+    procedure ReadPageNegative;
+    procedure ImagesOfPageTooHigh;
+
+  public
+    [Setup]
+    procedure Setup;
+
+    [TearDown]
+    procedure TearDown;
+
+    [Test]
+    procedure TestDefaultOptions;
+
+    [Test]
+    procedure TestDocumentInfoAndVersion;
+
+    [Test]
+    procedure TestOutlineTreeWithPageIndexes;
+
+    [Test]
+    procedure TestFieldTree;
+
+    [Test]
+    procedure TestAttachmentsAreMetadataOnly;
+
+    [Test]
+    procedure TestPageSizeAndLabel;
+
+    [Test]
+    procedure TestEnumeratorHonoursPageRange;
+
+    [Test]
+    procedure TestEnumeratorFreesPreviousPage;
+
+    [Test]
+    procedure TestPageCopyOutlivesDocument;
+
+    [Test]
+    procedure TestPlainTextEqualsExtractTextSorted;
+
+    [Test]
+    procedure TestTextDetailNoneGivesNoText;
+
+    [Test]
+    procedure TestReadPageRejectsABadIndex;
+
+    [Test]
+    procedure TestImagesKeepsThePageAlive;
+
+    [Test]
+    procedure TestImagesRejectsABadIndex;
+  end;
+
+implementation
+
+uses
+  System.Types,
+  System.Math,
+  Pdf4D.Api.Document,
+  Pdf4D.Common.Defines,
+  Pdf4D.Api.TextOptions,
+  Pdf4D.Extract.Content,
+  Pdf4D.Extract.Images.Interfaces,
+  Pdf4D.Model.Field,
+  Pdf4D.Tests.PdfBuilder;
+
+const
+  PageContent = 'BT /F1 12 Tf 20 100 Td (Second) Tj ET BT /F1 12 Tf 20 150 Td (First) Tj ET';
+  Metadata = '<x:xmpmeta>12345</x:xmpmeta>';
+  Font = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+
+procedure TPdfContentTests.Setup;
+begin
+  FStreams := TObjectList<TStream>.Create;
+end;
+
+procedure TPdfContentTests.TearDown;
+begin
+  FReader := nil;
+  FDocument := nil;
+  FStreams.Free;
+end;
+
+function TPdfContentTests.BuiltDocument: IPdfDocument;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /AcroForm << /Fields [8 0 R 9 0 R] >> ' +
+                         '/Names << /EmbeddedFiles << /Names [(a.xml) 11 0 R] >> >> /Metadata 13 0 R ' +
+                         '/PageLabels << /Nums [0 << /S /r >>] >> >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>');
+    Builder.AddObject(3, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 %s >> >> /Contents 6 0 R >>', [Font]));
+    Builder.AddObject(4, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /CropBox [10 20 110 220] /Rotate 90 /Resources << >> >>');
+    Builder.AddObject(5, '<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 2 >>');
+    Builder.AddStreamObject(6, '', TEncoding.ASCII.GetBytes(PageContent));
+    Builder.AddObject(7, '<< /Title (Chapter) /Parent 5 0 R /Dest [4 0 R /Fit] /First 10 0 R /Last 10 0 R /Count 1 >>');
+    Builder.AddObject(8, '<< /T (form) /Kids [12 0 R] >>');
+    Builder.AddObject(9, '<< /FT /Btn /T (agree) /V /Yes >>');
+    Builder.AddObject(10, '<< /Title (Section) /Parent 7 0 R /Dest [3 0 R /Fit] >>');
+    Builder.AddObject(11, '<< /Type /Filespec /F (a.xml) /UF (a.xml) /Desc (An invoice) /EF << /F 14 0 R >> >>');
+    Builder.AddObject(12, '<< /FT /Tx /T (name) /V (Kees) /Parent 8 0 R >>');
+    Builder.AddStreamObject(13, '/Type /Metadata /Subtype /XML', TEncoding.ASCII.GetBytes(Metadata));
+    Builder.AddStreamObject(14, '/Type /EmbeddedFile /Subtype /text#2Fxml /Params << /Size 4 >>', TEncoding.ASCII.GetBytes('<a/>'));
+    Builder.AddObject(15, '<< /Title (Test Title) /Author (Kees) /CreationDate (D:20260102030405+01''00'') >>');
+    Builder.SetRoot(1);
+    Builder.TrailerExtra := '/Info 15 0 R';
+
+    const Stream = TBytesStream.Create(Builder.Build(TXrefStyle.Table));
+    FStreams.Add(Stream);
+    FDocument := TPdfDocument.Load(Stream, TPdfLoadOptions.Default);
+    Result := FDocument;
+  finally
+    Builder.Free;
+  end;
+end;
+
+function TPdfContentTests.OpenReader(const Options: TPdfContentOptions): IPdfContentReader;
+begin
+  FReader := TPdfContent.Open(BuiltDocument, Options);
+  Result := FReader;
+end;
+
+procedure TPdfContentTests.ReadPageTooHigh;
+begin
+  FReader.ReadPage(2).Free;
+end;
+
+procedure TPdfContentTests.ReadPageNegative;
+begin
+  FReader.ReadPage(-1).Free;
+end;
+
+procedure TPdfContentTests.ImagesOfPageTooHigh;
+begin
+  FReader.Images(2);
+end;
+
+procedure TPdfContentTests.TestDefaultOptions;
+begin
+  const Options = TPdfContentOptions.Default;
+
+  Assert.AreEqual(Ord(TPdfTextDetail.Words), Ord(Options.TextDetail));
+  Assert.IsTrue(Options.TextOptions.SortByPosition, 'sorted');
+  Assert.IsTrue(Options.IncludeFonts, 'fonts');
+  Assert.IsFalse(Options.IncludeQuads, 'quads');
+  Assert.IsTrue(Options.IncludeImages, 'images');
+  Assert.IsFalse(Options.IncludeGraphics, 'graphics');
+  Assert.AreEqual(0, Options.StartPage);
+  Assert.AreEqual(0, Options.EndPage);
+  Assert.AreEqual(Int64(64 * 1024 * 1024), Options.MaxImagePixels);
+  Assert.AreEqual(100000, Options.MaxImagesPerPage);
+end;
+
+procedure TPdfContentTests.TestDocumentInfoAndVersion;
+begin
+  const Document = OpenReader(TPdfContentOptions.Default).Document;
+
+  Assert.AreEqual(1.7, Double(Document.Version), Tolerance);
+  Assert.IsFalse(Document.IsEncrypted, 'IsEncrypted');
+  Assert.IsTrue(Document.Permissions.CanPrint, 'CanPrint');
+  Assert.AreEqual(2, Document.PageCount);
+  Assert.AreEqual(Integer(Length(Metadata)), Document.XmpSize);
+
+  Assert.AreEqual(3, Integer(Length(Document.Info)));
+  Assert.AreEqual('Title', Document.Info[0].Key);
+  Assert.AreEqual('Test Title', Document.Info[0].Value);
+  Assert.AreEqual('Author', Document.Info[1].Key);
+  Assert.AreEqual('Kees', Document.Info[1].Value);
+
+  Assert.IsTrue(Document.HasCreationDate, 'HasCreationDate');
+  Assert.AreEqual(EncodeDate(2026, 1, 2) + EncodeTime(3, 4, 5, 0), Document.CreationDate, 1 / SecsPerDay);
+  Assert.AreEqual(60, Document.CreationOffsetMinutes);
+  Assert.IsFalse(Document.HasModificationDate, 'HasModificationDate');
+end;
+
+procedure TPdfContentTests.TestOutlineTreeWithPageIndexes;
+begin
+  const Document = OpenReader(TPdfContentOptions.Default).Document;
+
+  Assert.AreEqual(1, Integer(Length(Document.Outline)));
+  Assert.AreEqual('Chapter', Document.Outline[0].Title);
+  Assert.IsTrue(Document.Outline[0].HasPageIndex, 'chapter has a page');
+  Assert.AreEqual(1, Document.Outline[0].PageIndex);
+
+  Assert.AreEqual(1, Integer(Length(Document.Outline[0].Children)));
+  Assert.AreEqual('Section', Document.Outline[0].Children[0].Title);
+  Assert.AreEqual(0, Document.Outline[0].Children[0].PageIndex);
+  Assert.AreEqual(0, Integer(Length(Document.Outline[0].Children[0].Children)));
+end;
+
+procedure TPdfContentTests.TestFieldTree;
+begin
+  const Document = OpenReader(TPdfContentOptions.Default).Document;
+
+  Assert.AreEqual(2, Integer(Length(Document.Fields)));
+  Assert.AreEqual('form', Document.Fields[0].FullName);
+  Assert.AreEqual(Ord(TPdfFieldKind.NonTerminal), Ord(Document.Fields[0].Kind));
+  Assert.AreEqual(1, Integer(Length(Document.Fields[0].Children)));
+  Assert.AreEqual('form.name', Document.Fields[0].Children[0].FullName);
+  Assert.AreEqual(Ord(TPdfFieldKind.Text), Ord(Document.Fields[0].Children[0].Kind));
+  Assert.AreEqual('Kees', Document.Fields[0].Children[0].Value);
+
+  Assert.AreEqual('agree', Document.Fields[1].FullName);
+  Assert.AreEqual(Ord(TPdfFieldKind.CheckBox), Ord(Document.Fields[1].Kind));
+  Assert.AreEqual('Yes', Document.Fields[1].Value);
+end;
+
+procedure TPdfContentTests.TestAttachmentsAreMetadataOnly;
+begin
+  const Document = OpenReader(TPdfContentOptions.Default).Document;
+
+  Assert.AreEqual(1, Integer(Length(Document.Attachments)));
+  Assert.AreEqual('a.xml', Document.Attachments[0].FileName);
+  Assert.AreEqual('An invoice', Document.Attachments[0].Description);
+  Assert.IsTrue(Document.Attachments[0].HasSize, 'HasSize');
+  Assert.AreEqual(Int64(4), Document.Attachments[0].Size);
+  Assert.AreEqual('text/xml', Document.Attachments[0].MimeSubtype);
+end;
+
+procedure TPdfContentTests.TestPageSizeAndLabel;
+begin
+  const Reader = OpenReader(TPdfContentOptions.Default);
+
+  const Upright = Reader.ReadPage(0);
+  try
+    Assert.AreEqual(0, Upright.Index);
+    Assert.AreEqual('i', Upright.Label_);
+    Assert.AreEqual(200.0, Double(Upright.Width), Tolerance);
+    Assert.AreEqual(200.0, Double(Upright.Height), Tolerance);
+    Assert.AreEqual(0, Upright.Rotation);
+  finally
+    Upright.Free;
+  end;
+
+  // The CropBox is 100 x 200; at /Rotate 90 the shown page is 200 wide and 100 high
+  const Rotated = Reader.ReadPage(1);
+  try
+    Assert.AreEqual(1, Rotated.Index);
+    Assert.AreEqual('ii', Rotated.Label_);
+    Assert.AreEqual(200.0, Double(Rotated.Width), Tolerance);
+    Assert.AreEqual(100.0, Double(Rotated.Height), Tolerance);
+    Assert.AreEqual(90, Rotated.Rotation);
+  finally
+    Rotated.Free;
+  end;
+end;
+
+procedure TPdfContentTests.TestEnumeratorHonoursPageRange;
+begin
+  var Options := TPdfContentOptions.Default;
+  const Reader = OpenReader(Options);
+  var Seen := '';
+  for var Page in Reader do
+  begin
+    Seen := Seen + Page.Index.ToString;
+  end;
+  Assert.AreEqual('01', Seen, 'all pages');
+
+  FReader := nil;
+  Options.StartPage := 2;
+  Options.EndPage := 2;
+  Seen := '';
+  for var Page in OpenReader(Options) do
+  begin
+    Seen := Seen + Page.Index.ToString;
+  end;
+  Assert.AreEqual('1', Seen, 'page 2 only');
+
+  FReader := nil;
+  Options.StartPage := 2;
+  Options.EndPage := 99;
+  Seen := '';
+  for var Page in OpenReader(Options) do
+  begin
+    Seen := Seen + Page.Index.ToString;
+  end;
+  Assert.AreEqual('1', Seen, 'an end beyond the last page stops at the last page');
+
+  FReader := nil;
+  Options.StartPage := 3;
+  Options.EndPage := 0;
+  Seen := '';
+  for var Page in OpenReader(Options) do
+  begin
+    Seen := Seen + Page.Index.ToString;
+  end;
+  Assert.AreEqual('', Seen, 'a start beyond the last page gives nothing');
+end;
+
+procedure TPdfContentTests.TestEnumeratorFreesPreviousPage;
+begin
+  const Reader = OpenReader(TPdfContentOptions.Default);
+  const Baseline = TPdfPageContent.LiveCount;
+
+  var Highest := 0;
+  var Pages := 0;
+  for var Page in Reader do
+  begin
+    Inc(Pages);
+    Highest := Max(Highest, TPdfPageContent.LiveCount - Baseline);
+  end;
+
+  Assert.AreEqual(2, Pages);
+  Assert.AreEqual(1, Highest, 'at most one page is alive at a time');
+  Assert.AreEqual(Baseline, TPdfPageContent.LiveCount, 'the last page is freed with the enumerator');
+end;
+
+procedure TPdfContentTests.TestPageCopyOutlivesDocument;
+begin
+  var Page := OpenReader(TPdfContentOptions.Default).ReadPage(0);
+  try
+    FReader := nil;
+    FDocument := nil;
+
+    Assert.AreEqual('i', Page.Label_);
+    Assert.AreEqual(200.0, Double(Page.Width), Tolerance);
+    Assert.IsTrue(Page.Text.Contains('First'), 'text');
+  finally
+    Page.Free;
+  end;
+end;
+
+procedure TPdfContentTests.TestPlainTextEqualsExtractTextSorted;
+begin
+  const Reader = OpenReader(TPdfContentOptions.Default);
+
+  var TextOptions := TPdfTextOptions.Default;
+  TextOptions.SortByPosition := True;
+  TextOptions.StartPage := 1;
+  TextOptions.EndPage := 1;
+  const Expected = FDocument.ExtractText(TextOptions);
+
+  const Page = Reader.ReadPage(0);
+  try
+    Assert.AreEqual(Expected, Page.Text);
+    const FirstAt = Pos('First', Page.Text);
+    const SecondAt = Pos('Second', Page.Text);
+    Assert.IsTrue((FirstAt > 0) and (FirstAt < SecondAt), 'the upper line comes first although it was drawn last');
+  finally
+    Page.Free;
+  end;
+end;
+
+procedure TPdfContentTests.TestTextDetailNoneGivesNoText;
+begin
+  var Options := TPdfContentOptions.Default;
+  Options.TextDetail := TPdfTextDetail.None;
+
+  const Page = OpenReader(Options).ReadPage(0);
+  try
+    Assert.AreEqual('', Page.Text);
+    Assert.AreEqual(200.0, Double(Page.Width), Tolerance);
+  finally
+    Page.Free;
+  end;
+end;
+
+procedure TPdfContentTests.TestReadPageRejectsABadIndex;
+begin
+  OpenReader(TPdfContentOptions.Default);
+
+  Assert.WillRaise(ReadPageTooHigh, EArgumentOutOfRangeException);
+  Assert.WillRaise(ReadPageNegative, EArgumentOutOfRangeException);
+end;
+
+procedure TPdfContentTests.TestImagesKeepsThePageAlive;
+begin
+  var Images := OpenReader(TPdfContentOptions.Default).Images(0);
+  FReader := nil;
+  FDocument := nil;
+
+  Assert.AreEqual(0, Integer(Length(Images.Images)));
+end;
+
+procedure TPdfContentTests.TestImagesRejectsABadIndex;
+begin
+  OpenReader(TPdfContentOptions.Default);
+
+  Assert.WillRaise(ImagesOfPageTooHigh, EArgumentOutOfRangeException);
+end;
+
+end.

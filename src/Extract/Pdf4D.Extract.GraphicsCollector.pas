@@ -37,8 +37,7 @@ type
     const
       NoDecode = -1;
       DecodeAll = -2;
-      // The placements that one page lists; the ones after them are dropped
-      DefaultMaxImagesPerPage = 100000;
+      DefaultMaxImagesPerPage = Pdf4D.Extract.Images.Interfaces.DefaultMaxImagesPerPage;
 
   private
     FPageIndex: Integer;
