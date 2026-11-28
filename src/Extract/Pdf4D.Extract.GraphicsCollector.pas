@@ -179,6 +179,7 @@ uses
   System.Math,
   Pdf4D.Common.Defines,
   Pdf4D.Content.GraphicsState,
+  Pdf4D.Content.StreamEngine,
   Pdf4D.Common.Matrix,
   Pdf4D.Common.Quad,
   Pdf4D.Cos.Dictionary,
@@ -196,6 +197,36 @@ type
   public
     procedure Process(const Operator: TContentOperator; const Operands: TArray<TCosBase>); override;
   end;
+
+  // An operator that does nothing. The walk of the collector has no use for glyphs: with the text operators out, no font is loaded and no width
+  // is read for it, and nothing is logged about fonts. The shapes and images that it collects do not depend on the text.
+  TSkippedTextOperator = class(TOperatorProcessorBase)
+  private
+    FOperatorName: string;
+
+  public
+    constructor Create(const OperatorName: string);
+
+    function Name: string; override;
+    procedure Process(const Operator: TContentOperator; const Operands: TArray<TCosBase>); override;
+  end;
+
+{ TSkippedTextOperator }
+
+constructor TSkippedTextOperator.Create(const OperatorName: string);
+begin
+  inherited Create;
+  FOperatorName := OperatorName;
+end;
+
+function TSkippedTextOperator.Name: string;
+begin
+  Result := FOperatorName;
+end;
+
+procedure TSkippedTextOperator.Process(const Operator: TContentOperator; const Operands: TArray<TCosBase>);
+begin
+end;
 
 { TCollectingDrawObjectOperator }
 
@@ -256,6 +287,11 @@ begin
   FDecodeIndex := NoDecode;
   FMaxImagePixels := DefaultMaxImagePixels;
   AddOperator(TCollectingDrawObjectOperator.Create(Self));
+  AddOperator(TSkippedTextOperator.Create(TOperatorNames.SetFontAndSize));
+  AddOperator(TSkippedTextOperator.Create(TOperatorNames.ShowText));
+  AddOperator(TSkippedTextOperator.Create(TOperatorNames.ShowTextAdjusted));
+  AddOperator(TSkippedTextOperator.Create(TOperatorNames.ShowTextLine));
+  AddOperator(TSkippedTextOperator.Create(TOperatorNames.ShowTextLineAndSpace));
 end;
 
 destructor TPdfGraphicsCollector.Destroy;
@@ -729,11 +765,18 @@ begin
   Result := TPointF.Create((First.X + Second.X) / 2, (First.Y + Second.Y) / 2);
 end;
 
+// A huge scale times a huge width does not fit a Single: the width is the largest number then, never infinity
 function TPdfGraphicsCollector.StrokeWidth: Single;
 begin
   const Matrix = GraphicsState.CurrentTransformationMatrix;
-  const Scale = Sqrt(Abs(Matrix.ScaleX * Matrix.ScaleY - Matrix.ShearX * Matrix.ShearY));
-  Result := RenderState.LineWidth * Scale;
+  const Scale = Sqrt(Abs(Double(Matrix.ScaleX) * Matrix.ScaleY - Double(Matrix.ShearX) * Matrix.ShearY));
+  const Width = Double(RenderState.LineWidth) * Scale;
+  if IsNan(Width) then
+  begin
+    Exit(0);
+  end;
+
+  Result := Min(Width, MaxSingle);
 end;
 
 function TPdfGraphicsCollector.TryAddShape(const Shape: TPdfContentShape): Boolean;

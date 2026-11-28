@@ -44,12 +44,16 @@ type
     // The blocks of the text of a page, with the words only when Options.TextDetail is Words. Nothing for None and PlainText.
     class function Build(const Positioned: TPdfPositionedText; const PageIndex: Integer; const Space: TPdfPageSpace;
                          const Options: TPdfContentOptions): TArray<TPdfContentBlock>; static;
+
+    // The smallest box that holds both, also when one of them has no width or no height
+    class function UnionOf(const First, Second: TRectF): TRectF; static;
   end;
 
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  System.Math;
 
 { TPdfContentTextBuilder }
 
@@ -78,6 +82,11 @@ begin
   FSpace := Space;
   FOptions := Options;
   FLayout := TPdfTextLayoutBuilder.Build(Positioned, PageIndex, TPdfLayoutOptions.Default);
+end;
+
+class function TPdfContentTextBuilder.UnionOf(const First, Second: TRectF): TRectF;
+begin
+  Result := TRectF.Create(Min(First.Left, Second.Left), Min(First.Top, Second.Top), Max(First.Right, Second.Right), Max(First.Bottom, Second.Bottom));
 end;
 
 function TPdfContentTextBuilder.BoxOf(const Item: TPdfLayoutItem): TRectF;
@@ -112,11 +121,13 @@ begin
   Result.FontIndex := -1;
   Result.Quads := nil;
 
-  if FOptions.IncludeFonts then
+  // Below the level of words only the box of a word is needed, for the box of its segment
+  const IsKept = (FOptions.TextDetail = TPdfTextDetail.Words);
+  if IsKept and FOptions.IncludeFonts then
   begin
     Result.FontIndex := FontIndexOf(Item);
   end;
-  if FOptions.IncludeQuads then
+  if IsKept and FOptions.IncludeQuads then
   begin
     Result.Quads := Copy(Item.Quads);
   end;
@@ -145,7 +156,7 @@ begin
     Result.Box := Result.Words[0].Box;
     for var Word in Result.Words do
     begin
-      Result.Box := TRectF.Union(Result.Box, Word.Box);
+      Result.Box := UnionOf(Result.Box, Word.Box);
     end;
   end;
 
@@ -179,7 +190,7 @@ begin
     Result.Box := Result.Segments[0].Box;
     for var Segment in Result.Segments do
     begin
-      Result.Box := TRectF.Union(Result.Box, Segment.Box);
+      Result.Box := UnionOf(Result.Box, Segment.Box);
     end;
   end;
 end;
@@ -238,7 +249,7 @@ begin
   Result.Box := Lines[FirstLine].Box;
   for var Position := FirstLine + 1 to LastLine do
   begin
-    Result.Box := TRectF.Union(Result.Box, Lines[Position].Box);
+    Result.Box := UnionOf(Result.Box, Lines[Position].Box);
   end;
 end;
 

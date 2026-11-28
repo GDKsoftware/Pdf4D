@@ -7,6 +7,7 @@ unit Pdf4D.Extract.Content.Text.Tests;
 interface
 
 uses
+  System.Types,
   System.Classes,
   System.SysUtils,
   System.Generics.Collections,
@@ -35,6 +36,8 @@ type
     class function WordsOf(const Page: TPdfPageContent): TArray<TPdfContentWord>; static;
     class function LinesOf(const Page: TPdfPageContent): TArray<TPdfContentLine>; static;
     class function SegmentsOf(const Page: TPdfPageContent): TArray<TPdfContentSegment>; static;
+    procedure CheckSameBox(const Expected, Actual: TRectF; const What: string);
+    class function HullOf(const Boxes: TArray<TRectF>): TRectF; static;
 
   public
     [Setup]
@@ -72,15 +75,23 @@ type
 
     [Test]
     procedure TestEmptyPageGivesEmptyContent;
+
+    // A box without width or height is part of the box of its parent
+    [Test]
+    procedure TestUnionOfDegenerateBoxes;
+
+    [Test]
+    procedure TestBoxesOfParentsHoldDegenerateWords;
   end;
 
 implementation
 
 uses
-  System.Types,
+  System.Math,
   Pdf4D.Api.Document,
   Pdf4D.Common.Defines,
   Pdf4D.Extract.Content,
+  Pdf4D.Extract.Content.Text,
   Pdf4D.Tests.Corpus;
 
 const
@@ -104,8 +115,12 @@ begin
   try
     Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
     Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-    Builder.AddObject(3, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 %s /F2 %s >> >> /Contents 4 0 R >>',
+    Builder.AddObject(3, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 %s /F2 %s /F3 5 0 R >> >> /Contents 4 0 R >>',
                                 [Helvetica, HelveticaBold]));
+    // A Type 3 font whose bounding box is empty: its glyphs have no height
+    Builder.AddObject(5, '<< /Type /Font /Subtype /Type3 /FontBBox [0 0 0 0] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 6 0 R >> ' +
+                         '/Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] >>');
+    Builder.AddStreamObject(6, '', TEncoding.ASCII.GetBytes('1000 0 d0'));
     Builder.AddStreamObject(4, '', TEncoding.ASCII.GetBytes(Content));
     Builder.SetRoot(1);
 
@@ -128,6 +143,24 @@ end;
 function TPdfContentTextTests.PageOf(const Document: IPdfDocument; const Detail: TPdfTextDetail; const Index: Integer): TPdfPageContent;
 begin
   Result := ReaderOf(Document, Detail).ReadPage(Index);
+end;
+
+// The plain minimum and maximum of the edges, whatever the size of the boxes
+class function TPdfContentTextTests.HullOf(const Boxes: TArray<TRectF>): TRectF;
+begin
+  Result := Boxes[0];
+  for var Box in Boxes do
+  begin
+    Result := TRectF.Create(Min(Result.Left, Box.Left), Min(Result.Top, Box.Top), Max(Result.Right, Box.Right), Max(Result.Bottom, Box.Bottom));
+  end;
+end;
+
+procedure TPdfContentTextTests.CheckSameBox(const Expected, Actual: TRectF; const What: string);
+begin
+  Assert.AreEqual(Double(Expected.Left), Double(Actual.Left), Tolerance, What + ': Left');
+  Assert.AreEqual(Double(Expected.Top), Double(Actual.Top), Tolerance, What + ': Top');
+  Assert.AreEqual(Double(Expected.Right), Double(Actual.Right), Tolerance, What + ': Right');
+  Assert.AreEqual(Double(Expected.Bottom), Double(Actual.Bottom), Tolerance, What + ': Bottom');
 end;
 
 class function TPdfContentTextTests.LinesOf(const Page: TPdfPageContent): TArray<TPdfContentLine>;
@@ -246,9 +279,12 @@ procedure TPdfContentTextTests.TestDetailLevels;
 begin
   const Document = BuiltDocument(Lines);
 
+  // The page is freed at the end of its block; the text it gave is kept for the comparisons below
+  var PlainText: string;
   const Plain = PageOf(Document, TPdfTextDetail.PlainText);
   try
-    Assert.IsTrue(Plain.Text.Contains('third'), 'plain text');
+    PlainText := Plain.Text;
+    Assert.IsTrue(PlainText.Contains('third'), 'plain text');
     Assert.AreEqual(0, Integer(Length(Plain.Blocks)), 'PlainText has no blocks');
     Assert.AreEqual(0, Integer(Length(Plain.Fonts)), 'PlainText has no fonts');
   finally
@@ -260,7 +296,7 @@ begin
     Assert.IsTrue(Length(WithLines.Blocks) > 0, 'Lines has blocks');
     Assert.IsTrue(Length(SegmentsOf(WithLines)) > 0, 'Lines has segments');
     Assert.AreEqual(0, Integer(Length(WordsOf(WithLines))), 'Lines has no words');
-    Assert.AreEqual(Plain.Text, WithLines.Text, 'the same page text');
+    Assert.AreEqual(PlainText, WithLines.Text, 'the same page text');
     Assert.IsTrue(SegmentsOf(WithLines)[0].Box.Width > 0, 'a segment has a box without its words');
   finally
     WithLines.Free;
@@ -269,7 +305,7 @@ begin
   const WithWords = PageOf(Document, TPdfTextDetail.Words);
   try
     Assert.IsTrue(Length(WordsOf(WithWords)) > 0, 'Words has words');
-    Assert.AreEqual(Plain.Text, WithWords.Text, 'the same page text');
+    Assert.AreEqual(PlainText, WithWords.Text, 'the same page text');
   finally
     WithWords.Free;
   end;
@@ -362,6 +398,69 @@ begin
     Assert.AreEqual(0, Integer(Length(Page.Blocks)), 'no blocks');
     Assert.AreEqual(0, Integer(Length(Page.Fonts)), 'no fonts');
     Assert.AreEqual('', Page.Text.Trim);
+  finally
+    Page.Free;
+  end;
+end;
+
+procedure TPdfContentTextTests.TestUnionOfDegenerateBoxes;
+begin
+  // A point, a vertical and a horizontal hairline
+  const Point = TRectF.Create(30, 40, 30, 40);
+  const Vertical = TRectF.Create(50, 10, 50, 90);
+  const Horizontal = TRectF.Create(5, 70, 60, 70);
+
+  var Box := TPdfContentTextBuilder.UnionOf(Point, Point);
+  Assert.AreEqual(30.0, Double(Box.Left), 'point and point: Left');
+  Assert.AreEqual(40.0, Double(Box.Bottom), 'point and point: Bottom');
+
+  Box := TPdfContentTextBuilder.UnionOf(Point, Vertical);
+  Assert.AreEqual(30.0, Double(Box.Left), 'Left');
+  Assert.AreEqual(10.0, Double(Box.Top), 'Top');
+  Assert.AreEqual(50.0, Double(Box.Right), 'Right');
+  Assert.AreEqual(90.0, Double(Box.Bottom), 'Bottom');
+
+  Box := TPdfContentTextBuilder.UnionOf(Box, Horizontal);
+  Assert.AreEqual(5.0, Double(Box.Left), 'with a horizontal hairline: Left');
+  Assert.AreEqual(10.0, Double(Box.Top), 'with a horizontal hairline: Top');
+  Assert.AreEqual(60.0, Double(Box.Right), 'with a horizontal hairline: Right');
+  Assert.AreEqual(90.0, Double(Box.Bottom), 'with a horizontal hairline: Bottom');
+end;
+
+procedure TPdfContentTextTests.TestBoxesOfParentsHoldDegenerateWords;
+begin
+  // The glyphs of a Type 3 font with an empty bounding box have no height, so its words are boxes without height; they stay where they are written
+  const Document = BuiltDocument('BT /F1 12 Tf 20 150 Td (Normal) Tj ET BT /F3 12 Tf 120 60 Td (aaa) Tj ET BT /F1 12 Tf 200 40 Td (After) Tj ET');
+  const Page = PageOf(Document, TPdfTextDetail.Words);
+  try
+    var HasDegenerateWord := False;
+    for var Word in WordsOf(Page) do
+    begin
+      HasDegenerateWord := (HasDegenerateWord or (Word.Box.Width = 0) or (Word.Box.Height = 0));
+    end;
+    Assert.IsTrue(HasDegenerateWord, 'the page has a word without width or height');
+
+    for var Block in Page.Blocks do
+    begin
+      var LineBoxes: TArray<TRectF> := [];
+      for var Line in Block.Lines do
+      begin
+        var SegmentBoxes: TArray<TRectF> := [];
+        for var Segment in Line.Segments do
+        begin
+          var WordBoxes: TArray<TRectF> := [];
+          for var Word in Segment.Words do
+          begin
+            WordBoxes := WordBoxes + [Word.Box];
+          end;
+          CheckSameBox(HullOf(WordBoxes), Segment.Box, 'segment ' + Segment.Text);
+          SegmentBoxes := SegmentBoxes + [Segment.Box];
+        end;
+        CheckSameBox(HullOf(SegmentBoxes), Line.Box, 'line ' + Line.Text);
+        LineBoxes := LineBoxes + [Line.Box];
+      end;
+      CheckSameBox(HullOf(LineBoxes), Block.Box, 'block ' + Block.Text);
+    end;
   finally
     Page.Free;
   end;

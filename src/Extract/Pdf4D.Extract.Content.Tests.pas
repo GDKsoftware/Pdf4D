@@ -12,7 +12,8 @@ uses
   System.Generics.Collections,
   DUnitX.TestFramework,
   Pdf4D.Api.Document.Interfaces,
-  Pdf4D.Extract.Content.Interfaces;
+  Pdf4D.Extract.Content.Interfaces,
+  Pdf4D.Tests.PdfBuilder;
 
 type
   [TestFixture]
@@ -33,6 +34,10 @@ type
     procedure ReadPageTooHigh;
     procedure ReadPageNegative;
     procedure ImagesOfPageTooHigh;
+    // A document of one empty page whose catalog has an outline (object 3 is the outline root)
+    function OutlineBuilder: TTestPdfBuilder;
+    function OpenBuilder(const Builder: TTestPdfBuilder): IPdfContentReader;
+    class function DepthOf(const Nodes: TArray<TPdfOutlineNode>): Integer; static;
 
   public
     [Setup]
@@ -78,6 +83,18 @@ type
     procedure TestReadPageRejectsABadIndex;
 
     [Test]
+    procedure TestCyclicOutlineTerminates;
+
+    [Test]
+    procedure TestOutlineWithRepeatedItemsIsReadOnce;
+
+    [Test]
+    procedure TestDeepOutlineIsCut;
+
+    [Test]
+    procedure TestCyclicFieldKidsTerminate;
+
+    [Test]
     procedure TestImagesKeepsThePageAlive;
 
     [Test]
@@ -95,7 +112,7 @@ uses
   Pdf4D.Extract.Content,
   Pdf4D.Extract.Images.Interfaces,
   Pdf4D.Model.Field,
-  Pdf4D.Tests.PdfBuilder;
+  Pdf4D.Tests.Corpus;
 
 const
   PageContent = 'BT /F1 12 Tf 20 100 Td (Second) Tj ET BT /F1 12 Tf 20 150 Td (First) Tj ET';
@@ -166,6 +183,35 @@ end;
 procedure TPdfContentTests.ImagesOfPageTooHigh;
 begin
   FReader.Images(2);
+end;
+
+function TPdfContentTests.OutlineBuilder: TTestPdfBuilder;
+begin
+  Result := TTestPdfBuilder.Create;
+  Result.AddObject(1, '<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R >>');
+  Result.AddObject(2, '<< /Type /Pages /Kids [5 0 R] /Count 1 >>');
+  Result.AddObject(5, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>');
+  Result.SetRoot(1);
+end;
+
+function TPdfContentTests.OpenBuilder(const Builder: TTestPdfBuilder): IPdfContentReader;
+begin
+  const Stream = TBytesStream.Create(Builder.Build(TXrefStyle.Table));
+  FStreams.Add(Stream);
+  FDocument := TPdfDocument.Load(Stream, TPdfLoadOptions.Default);
+  FReader := TPdfContent.Open(FDocument, TPdfContentOptions.Default);
+  Result := FReader;
+end;
+
+class function TPdfContentTests.DepthOf(const Nodes: TArray<TPdfOutlineNode>): Integer;
+begin
+  Result := 0;
+  var Level := Nodes;
+  while Length(Level) > 0 do
+  begin
+    Inc(Result);
+    Level := Level[0].Children;
+  end;
 end;
 
 procedure TPdfContentTests.TestDefaultOptions;
@@ -397,13 +443,97 @@ begin
   Assert.WillRaise(ReadPageNegative, EArgumentOutOfRangeException);
 end;
 
+procedure TPdfContentTests.TestCyclicOutlineTerminates;
+begin
+  // The item 4 is its own first child
+  const Builder = OutlineBuilder;
+  try
+    Builder.AddObject(3, '<< /Type /Outlines /First 4 0 R /Last 4 0 R >>');
+    Builder.AddObject(4, '<< /Title (A) /Parent 3 0 R /First 4 0 R /Last 4 0 R >>');
+    const Document = OpenBuilder(Builder).Document;
+
+    Assert.AreEqual(1, Integer(Length(Document.Outline)));
+    Assert.AreEqual('A', Document.Outline[0].Title);
+    Assert.AreEqual(0, Integer(Length(Document.Outline[0].Children)), 'the repeated item is dropped');
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TPdfContentTests.TestOutlineWithRepeatedItemsIsReadOnce;
+begin
+  // A has the children B and C, and both have A as their first child: without a visited set the walk grows with 2 ^ depth
+  const Builder = OutlineBuilder;
+  try
+    Builder.AddObject(3, '<< /Type /Outlines /First 4 0 R /Last 4 0 R >>');
+    Builder.AddObject(4, '<< /Title (A) /Parent 3 0 R /First 6 0 R /Last 7 0 R >>');
+    Builder.AddObject(6, '<< /Title (B) /Parent 4 0 R /Next 7 0 R /First 4 0 R /Last 4 0 R >>');
+    Builder.AddObject(7, '<< /Title (C) /Parent 4 0 R /First 4 0 R /Last 4 0 R >>');
+    const Document = OpenBuilder(Builder).Document;
+
+    Assert.AreEqual(1, Integer(Length(Document.Outline)));
+    Assert.AreEqual(2, Integer(Length(Document.Outline[0].Children)));
+    Assert.AreEqual(0, Integer(Length(Document.Outline[0].Children[0].Children)));
+    Assert.AreEqual(0, Integer(Length(Document.Outline[0].Children[1].Children)));
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TPdfContentTests.TestDeepOutlineIsCut;
+begin
+  const ChainLength = 10000;
+  const FirstItem = 10;
+  const Builder = OutlineBuilder;
+  try
+    Builder.AddObject(3, Format('<< /Type /Outlines /First %d 0 R /Last %d 0 R >>', [FirstItem, FirstItem]));
+    for var Position := 0 to ChainLength - 1 do
+    begin
+      const Number = FirstItem + Position;
+      if Position < ChainLength - 1 then
+      begin
+        Builder.AddObject(Number, Format('<< /Title (Level %d) /First %d 0 R /Last %d 0 R >>', [Position, Number + 1, Number + 1]));
+      end
+      else
+      begin
+        Builder.AddObject(Number, Format('<< /Title (Level %d) >>', [Position]));
+      end;
+    end;
+    const Document = OpenBuilder(Builder).Document;
+
+    Assert.AreEqual(256, DepthOf(Document.Outline), 'the outline is cut at the depth limit');
+    Assert.AreEqual('Level 0', Document.Outline[0].Title);
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TPdfContentTests.TestCyclicFieldKidsTerminate;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [3 0 R] >> >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [5 0 R] /Count 1 >>');
+    Builder.AddObject(3, '<< /T (loop) /Kids [3 0 R] >>');
+    Builder.AddObject(5, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>');
+    Builder.SetRoot(1);
+    const Document = OpenBuilder(Builder).Document;
+
+    Assert.IsTrue(Length(Document.Fields) <= 1, 'the field tree is read');
+  finally
+    Builder.Free;
+  end;
+end;
+
 procedure TPdfContentTests.TestImagesKeepsThePageAlive;
 begin
-  var Images := OpenReader(TPdfContentOptions.Default).Images(0);
-  FReader := nil;
+  // images-reuse.pdf page 0 has seven placements
+  FDocument := TPdfDocument.Load(TCorpus.PdfPath('generated/extract/images-reuse.pdf'), TPdfLoadOptions.Default);
+  var Images := TPdfContent.Open(FDocument, TPdfContentOptions.Default).Images(0);
   FDocument := nil;
 
-  Assert.AreEqual(0, Integer(Length(Images.Images)));
+  Assert.AreEqual(7, Integer(Length(Images.Images)));
+  Assert.AreNotEqual(Ord(TPdfImageDataFormat.None), Ord(Images.GetData(0).Format), 'the data is read after the document is released');
 end;
 
 procedure TPdfContentTests.TestImagesRejectsABadIndex;

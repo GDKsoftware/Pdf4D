@@ -91,6 +91,9 @@ type
     procedure TestListingDecodesNothing;
 
     [Test]
+    procedure TestListingLoadsNoFonts;
+
+    [Test]
     procedure TestListingKeepsThePageAlive;
 
     [Test]
@@ -328,6 +331,17 @@ begin
 
   // The damaged Flate image and the JPX stream are listed; reading their pixels would raise or log
   Assert.AreEqual<Integer>(12, Length(Images));
+  Assert.AreEqual<Integer>(0, FLog.Count, 'Log: ' + FLog.Text);
+end;
+
+// The listing does not show text: a font that cannot be made is not even tried, so the log stays empty
+procedure TPdfImagesTests.TestListingLoadsNoFonts;
+begin
+  const Builder = GrayImage(PageBuilder('[0 0 200 200]', '<< /Font << /F1 << /Type /Font /Subtype /Bogus >> >> /XObject << /Im1 5 0 R >> >>',
+                                        'BT /F1 12 Tf 10 100 Td (text) Tj [(a) 20 (b)] TJ (c) '' ET q 100 0 0 100 10 10 cm /Im1 Do Q'), 5);
+  const Images = ImagesOfBuilder(Builder).Images;
+
+  Assert.AreEqual<Integer>(1, Length(Images), 'the image is found after the text');
   Assert.AreEqual<Integer>(0, FLog.Count, 'Log: ' + FLog.Text);
 end;
 

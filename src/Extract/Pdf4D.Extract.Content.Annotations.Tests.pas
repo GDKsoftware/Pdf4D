@@ -7,11 +7,15 @@ unit Pdf4D.Extract.Content.Annotations.Tests;
 interface
 
 uses
+  System.Classes,
   System.SysUtils,
   System.Generics.Collections,
   DUnitX.TestFramework,
+  Pdf4D.Api.Document.Interfaces,
+  Pdf4D.Common.Defines,
   Pdf4D.Extract.Content.Interfaces,
-  Pdf4D.Model.Field;
+  Pdf4D.Model.Field,
+  Pdf4D.Tests.PdfBuilder;
 
 type
   [TestFixture]
@@ -23,7 +27,16 @@ type
   private
     FReader: IPdfContentReader;
     FPages: TObjectList<TPdfPageContent>;
+    FLog: TStringList;
+    // The streams of the built documents; a document reads its stream until it is released
+    FStreams: TObjectList<TStream>;
+    FDocument: IPdfDocument;
 
+    procedure RecordLog(const Level: TPdfLogLevel; const Message: string);
+    // A document of one page (object 3, with the /Annots and /Contents 4 and a font F1) whose catalog holds CatalogExtra; the annotations
+    // are the objects from 10 on
+    class function PageBuilder(const PageExtra, CatalogExtra, Content, Annots: string): TTestPdfBuilder; static;
+    function ReadBuilt(const Builder: TTestPdfBuilder; const Options: TPdfContentOptions): TPdfPageContent;
     function ReadPage(const PageIndex: Integer; const Options: TPdfContentOptions): TPdfPageContent;
     class function WordsOf(const Page: TPdfPageContent): TArray<string>; static;
     class function CoveredWords(const Page: TPdfPageContent; const Link: TPdfContentLink): string; static;
@@ -51,25 +64,82 @@ type
 
     [Test]
     procedure TestWidgetsOnTheirPages;
+
+    // The shown page is turned by 90 degrees and its CropBox has an offset
+    [Test]
+    procedure TestLinksOnARotatedPage;
+
+    [Test]
+    procedure TestLinkWithQuadPointsInSpecificationOrder;
+
+    [Test]
+    procedure TestWidgetWithAnInvalidParentIsPlacedThroughAnnots;
+
+    [Test]
+    procedure TestLinkWithAnUnknownDestinationIsLeftOut;
+
+    [Test]
+    procedure TestLinksPerPageAreLimited;
+
+    [Test]
+    procedure TestManyLinksOverManyWordsAreFast;
   end;
 
 implementation
 
 uses
+  System.Diagnostics,
   Pdf4D.Api.Document,
   Pdf4D.Api.Page.Interfaces,
   Pdf4D.Extract.Content,
   Pdf4D.Tests.Corpus;
 
+const
+  Font = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  // /Rotate 90 and a CropBox of 100 x 200 at (10, 20): a point (x, y) of the page is shown at (y - 20, x - 10)
+  RotatedPage = '/MediaBox [0 0 300 300] /CropBox [10 20 110 220] /Rotate 90';
+
 procedure TPdfContentAnnotationsTests.Setup;
 begin
   FPages := TObjectList<TPdfPageContent>.Create;
+  FLog := TStringList.Create;
+  FStreams := TObjectList<TStream>.Create;
 end;
 
 procedure TPdfContentAnnotationsTests.TearDown;
 begin
   FPages.Free;
   FReader := nil;
+  FDocument := nil;
+  FStreams.Free;
+  FLog.Free;
+end;
+
+procedure TPdfContentAnnotationsTests.RecordLog(const Level: TPdfLogLevel; const Message: string);
+begin
+  FLog.Add(Message);
+end;
+
+class function TPdfContentAnnotationsTests.PageBuilder(const PageExtra, CatalogExtra, Content, Annots: string): TTestPdfBuilder;
+begin
+  Result := TTestPdfBuilder.Create;
+  Result.AddObject(1, '<< /Type /Catalog /Pages 2 0 R ' + CatalogExtra + ' >>');
+  Result.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  Result.AddObject(3, Format('<< /Type /Page /Parent 2 0 R %s /Resources << /Font << /F1 %s >> >> /Contents 4 0 R /Annots [%s] >>', [PageExtra, Font, Annots]));
+  Result.AddStreamObject(4, '', TEncoding.ASCII.GetBytes(Content));
+  Result.SetRoot(1);
+end;
+
+function TPdfContentAnnotationsTests.ReadBuilt(const Builder: TTestPdfBuilder; const Options: TPdfContentOptions): TPdfPageContent;
+begin
+  const Stream = TBytesStream.Create(Builder.Build(TXrefStyle.Table));
+  FStreams.Add(Stream);
+  var LoadOptions := TPdfLoadOptions.Default;
+  LoadOptions.OnLog := Self.RecordLog;
+  FDocument := TPdfDocument.Load(Stream, LoadOptions);
+  FReader := TPdfContent.Open(FDocument, Options);
+  Result := FReader.ReadPage(0);
+  FPages.Add(Result);
 end;
 
 function TPdfContentAnnotationsTests.ReadPage(const PageIndex: Integer; const Options: TPdfContentOptions): TPdfPageContent;
@@ -190,6 +260,145 @@ begin
   const SecondPage = ReadPage(1, TPdfContentOptions.Default);
   Assert.AreEqual(1, Integer(Length(SecondPage.Widgets)));
   CheckWidget(SecondPage.Widgets[0], 'both', TPdfFieldKind.Text, 'shared', 50, 120, 100, 30);
+end;
+
+procedure TPdfContentAnnotationsTests.TestLinksOnARotatedPage;
+begin
+  const Builder = PageBuilder(RotatedPage, '', 'BT /F1 12 Tf 30 100 Td (Hello) Tj ET BT /F1 12 Tf 30 40 Td (Far) Tj ET', '10 0 R');
+  try
+    Builder.AddObject(10, '<< /Type /Annot /Subtype /Link /Rect [20 90 120 120] /A << /S /URI /URI (http://x.example) >> >>');
+    const Page = ReadBuilt(Builder, TPdfContentOptions.Default);
+
+    Assert.AreEqual(1, Integer(Length(Page.Links)));
+    Assert.AreEqual('Hello', CoveredWords(Page, Page.Links[0]), 'the words under the link on the shown page');
+    // x' = y - 20 in 70..100 and y' = x - 10 in 10..110
+    const Box = Page.Links[0].Box;
+    Assert.AreEqual(70.0, Double(Box.Left), Tolerance, 'Left');
+    Assert.AreEqual(10.0, Double(Box.Top), Tolerance, 'Top');
+    Assert.AreEqual(100.0, Double(Box.Right), Tolerance, 'Right');
+    Assert.AreEqual(110.0, Double(Box.Bottom), Tolerance, 'Bottom');
+  finally
+    Builder.Free;
+  end;
+end;
+
+// The specification lists the points of a quad counterclockwise; the order of Acrobat is top left, top right, bottom left, bottom right
+procedure TPdfContentAnnotationsTests.TestLinkWithQuadPointsInSpecificationOrder;
+begin
+  const Builder = PageBuilder(RotatedPage, '', 'BT /F1 12 Tf 30 100 Td (Hello) Tj ET BT /F1 12 Tf 30 40 Td (Far) Tj ET', '10 0 R');
+  try
+    Builder.AddObject(10, '<< /Type /Annot /Subtype /Link /Rect [20 30 120 55] /QuadPoints [20 30 120 30 120 55 20 55] ' +
+                          '/A << /S /URI /URI (http://x.example) >> >>');
+    const Page = ReadBuilt(Builder, TPdfContentOptions.Default);
+
+    Assert.AreEqual(1, Integer(Length(Page.Links)));
+    Assert.AreEqual('Far', CoveredWords(Page, Page.Links[0]), 'a quad in the order of the specification covers its words');
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TPdfContentAnnotationsTests.TestWidgetWithAnInvalidParentIsPlacedThroughAnnots;
+begin
+  // The /P of both widgets is the catalog, which is no page; the first one is listed in /Annots of the page, the second one is not
+  const Builder = PageBuilder('/MediaBox [0 0 200 200]', '/AcroForm << /Fields [10 0 R 11 0 R] >>', 'BT /F1 12 Tf 30 100 Td (Hello) Tj ET', '10 0 R');
+  try
+    Builder.AddObject(10, '<< /Type /Annot /Subtype /Widget /FT /Tx /T (listed) /V (a) /Rect [20 20 80 40] /P 1 0 R >>');
+    Builder.AddObject(11, '<< /Type /Annot /Subtype /Widget /FT /Tx /T (orphan) /V (b) /Rect [20 60 80 80] /P 1 0 R >>');
+    const Page = ReadBuilt(Builder, TPdfContentOptions.Default);
+
+    Assert.AreEqual(1, Integer(Length(Page.Widgets)), 'only the widget that the page lists');
+    CheckWidget(Page.Widgets[0], 'listed', TPdfFieldKind.Text, 'a', 20, 160, 60, 20);
+    Assert.AreEqual('Hello', Page.Text.Trim, 'the text of the page is still read');
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TPdfContentAnnotationsTests.TestLinkWithAnUnknownDestinationIsLeftOut;
+begin
+  const Builder = PageBuilder('/MediaBox [0 0 200 200]', '', 'BT /F1 12 Tf 30 100 Td (Hello) Tj ET', '10 0 R 11 0 R');
+  try
+    Builder.AddObject(10, '<< /Type /Annot /Subtype /Link /Rect [20 90 120 120] /Dest [9 0 R /Fit] >>');
+    Builder.AddObject(11, '<< /Type /Annot /Subtype /Link /Rect [20 90 120 120] /A << /S /URI /URI (http://x.example) >> >>');
+    const Page = ReadBuilt(Builder, TPdfContentOptions.Default);
+
+    Assert.AreEqual(1, Integer(Length(Page.Links)), 'the link to no page is skipped, the other one stays');
+    Assert.AreEqual('http://x.example', Page.Links[0].Uri);
+    Assert.AreEqual('Hello', Page.Text.Trim);
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TPdfContentAnnotationsTests.TestLinksPerPageAreLimited;
+begin
+  const LinkCount = 10001;
+  var Refs := '';
+  const Builder = PageBuilder('/MediaBox [0 0 200 200]', '', 'BT /F1 12 Tf 30 100 Td (Hello) Tj ET', '');
+  try
+    for var Index := 0 to LinkCount - 1 do
+    begin
+      Builder.AddObject(10 + Index, '<< /Type /Annot /Subtype /Link /Rect [20 90 120 120] /A << /S /URI /URI (http://x.example) >> >>');
+      Refs := Refs + Format('%d 0 R ', [10 + Index]);
+    end;
+    Builder.AddObject(3, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 %s >> >> /Contents 4 0 R /Annots [%s] >>',
+                                [Font, Refs]));
+    const Page = ReadBuilt(Builder, TPdfContentOptions.Default);
+
+    Assert.AreEqual(10000, Integer(Length(Page.Links)), 'at most 10 000 links are listed');
+    var LogLines := 0;
+    for var Line in FLog do
+    begin
+      if Line.Contains('links') then
+      begin
+        Inc(LogLines);
+      end;
+    end;
+    Assert.AreEqual(1, LogLines, 'one log line for the page');
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TPdfContentAnnotationsTests.TestManyLinksOverManyWordsAreFast;
+begin
+  const WordsPerLine = 50;
+  const LineCount = 100;
+  const LinkCount = 10000;
+  var Content := '';
+  for var Row := 0 to LineCount - 1 do
+  begin
+    Content := Content + Format('BT /F1 8 Tf 10 %d Td ', [1990 - Row * 19]);
+    for var Column := 1 to WordsPerLine do
+    begin
+      Content := Content + Format('(w%d) Tj 30 0 Td ', [Column]);
+    end;
+    Content := Content + 'ET ';
+  end;
+
+  const Builder = PageBuilder('/MediaBox [0 0 2000 2000]', '', Content, '');
+  try
+    var Refs := '';
+    for var Index := 0 to LinkCount - 1 do
+    begin
+      const Left = (Index mod 60) * 25;
+      Builder.AddObject(10 + Index, Format('<< /Type /Annot /Subtype /Link /Rect [%d 0 %d 2000] /A << /S /URI /URI (http://x.example) >> >>', [Left, Left + 40]));
+      Refs := Refs + Format('%d 0 R ', [10 + Index]);
+    end;
+    Builder.AddObject(3, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 2000 2000] /Resources << /Font << /F1 %s >> >> /Contents 4 0 R /Annots [%s] >>',
+                                [Font, Refs]));
+
+    const Stopwatch = TStopwatch.StartNew;
+    const Page = ReadBuilt(Builder, TPdfContentOptions.Default);
+    Stopwatch.Stop;
+
+    Assert.AreEqual(LinkCount, Integer(Length(Page.Links)));
+    Assert.IsTrue(Length(Page.Links[0].WordIndexes) > 0, 'the first link covers words');
+    Assert.IsTrue(Stopwatch.ElapsedMilliseconds < 20000, Format('%d links over %d words took %d ms', [LinkCount, WordsPerLine * LineCount, Stopwatch.ElapsedMilliseconds]));
+  finally
+    Builder.Free;
+  end;
 end;
 
 end.

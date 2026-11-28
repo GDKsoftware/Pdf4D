@@ -33,3 +33,4 @@ Pdf4D follows the GDK Delphi rules. This file lists where it deviates. Where it 
 - The test programs (`tests\*\*.dpr`) may have helper routines of their own (`PlatformName`, `RunTests`, `FlushFmxBlocks`): they are programs, not library code.
 - A Skia call that is not in the list of `docs\building.md` ("Skia API of the backend") gets a line in the Delphi 12 checklist there.
 - `Graphics`, `Codec` and `Render` follow exception 2 only for the objects that mirror the PDFBox object graph (the colour spaces and the page drawer); the device interface, the renderer and the bitmap use interfaces.
+- The data holders of the content model in `src\Extract` (`TPdfPageContent`, `TPdfDocumentContent`) expose public fields: they are plain data with no invariants, like the records next to them.

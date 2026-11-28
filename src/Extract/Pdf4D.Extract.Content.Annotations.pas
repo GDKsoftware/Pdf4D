@@ -10,6 +10,8 @@ uses
   System.Types,
   System.Generics.Collections,
   Pdf4D.Api.Page.Interfaces,
+  Pdf4D.Common.Log,
+  Pdf4D.Common.Quad,
   Pdf4D.Cos.Dictionary,
   Pdf4D.Extract.Content.Interfaces,
   Pdf4D.Extract.PageSpace,
@@ -18,19 +20,60 @@ uses
   Pdf4D.Model.Rectangle;
 
 type
+  // The four corners of a link quad in page coordinates, in the order around the quad whatever order the file lists them in
+  TPdfCornerQuad = record
+    Corners: array[0..3] of TPointF;
+    Bounds: TRectF;
+
+    class function Create(const Quad: TPdfQuad; const Space: TPdfPageSpace): TPdfCornerQuad; static;
+    // Whether the point is on the same side of all four edges. A point on the boundary is inside.
+    function Contains(const Point: TPointF): Boolean;
+  end;
+
+  // The centres of the words of a page in a grid, so that the words under a quad are found without a test of every word
+  TPdfWordGrid = class
+  private
+    const MaxCellsPerSide = 256;
+
+  private
+    FCentres: TArray<TPointF>;
+    FSide: Integer;
+    FLeft: Double;
+    FTop: Double;
+    FCellWidth: Double;
+    FCellHeight: Double;
+    // The words of cell n are FCellWords[FCellStart[n] .. FCellStart[n + 1] - 1]
+    FCellStart: TArray<Integer>;
+    FCellWords: TArray<Integer>;
+
+    function CellOf(const Point: TPointF): Integer;
+    function ColumnOf(const X: Double): Integer;
+    function RowOf(const Y: Double): Integer;
+    procedure FindExtent;
+    procedure FillCells;
+
+  public
+    constructor Create(const WordBoxes: TArray<TRectF>);
+
+    // Adds the index of every word whose centre lies in the quad to Hits; the order is not defined
+    procedure CollectIn(const Quad: TPdfCornerQuad; const Hits: TList<Integer>);
+  end;
+
   // The links of a page in page coordinates, with the words that they cover
   TPdfContentLinks = class
   private
     class function WordBoxesOf(const Blocks: TArray<TPdfContentBlock>): TArray<TRectF>; static;
-    class function PageQuadsOf(const Link: TPdfLink; const Space: TPdfPageSpace): TArray<TArray<TPointF>>; static;
-    class function BoxOf(const Quads: TArray<TArray<TPointF>>): TRectF; static;
-    class function QuadContains(const Corners: TArray<TPointF>; const Point: TPointF): Boolean; static;
-    class function CoveredWordsOf(const Quads: TArray<TArray<TPointF>>; const WordBoxes: TArray<TRectF>): TArray<Integer>; static;
+    class function PageQuadsOf(const Link: TPdfLink; const Space: TPdfPageSpace): TArray<TPdfCornerQuad>; static;
+    class function BoxOf(const Quads: TArray<TPdfCornerQuad>): TRectF; static;
+    class function CoveredWordsOf(const Quads: TArray<TPdfCornerQuad>; const Grid: TPdfWordGrid): TArray<Integer>; static;
+    class procedure LogLimit(const Page: IPdfPage; const Log: TPdfLog); static;
 
   public
     // The word index is the position in the depth-first order of Blocks, Lines, Segments and Words. A word belongs to a link when the
-    // centre of its box lies in one of the quads of the link.
-    class function Build(const Page: IPdfPage; const Space: TPdfPageSpace; const Blocks: TArray<TPdfContentBlock>): TArray<TPdfContentLink>; static;
+    // centre of its box lies in one of the quads of the link. A page lists at most MaxLinksPerPage links; for more annotations than that
+    // the log gets one line. The log may be nil.
+    class function Build(const Page: IPdfPage; const Space: TPdfPageSpace; const Blocks: TArray<TPdfContentBlock>;
+                         const Log: TPdfLog): TArray<TPdfContentLink>; static;
   end;
 
   // A widget of a field before it is placed in the space of its page
@@ -74,9 +117,215 @@ uses
   System.Math,
   Pdf4D.Common.Defines,
   Pdf4D.Cos.Names,
+  Pdf4D.Cos.PdfArray,
   Pdf4D.Model.AcroForm,
   Pdf4D.Model.Annotation,
   Pdf4D.Model.Page;
+
+const
+  // The core reads this many annotations of a page and leaves the others out
+  MaxLinksPerPage = DefaultMaxAnnotations;
+  CornerCount = 4;
+
+{ TPdfCornerQuad }
+
+// The corners are put in the order of their angle around the centre of the quad. The core gives them in the order of the files of real
+// viewers (top left, top right, bottom left, bottom right), but a file that follows the specification lists them counterclockwise, and
+// the side test needs the order around the quad.
+class function TPdfCornerQuad.Create(const Quad: TPdfQuad; const Space: TPdfPageSpace): TPdfCornerQuad;
+begin
+  var Shown: array[0..3] of TPointF;
+  Shown[0] := Space.ToPage(Quad.P1);
+  Shown[1] := Space.ToPage(Quad.P2);
+  Shown[2] := Space.ToPage(Quad.P3);
+  Shown[3] := Space.ToPage(Quad.P4);
+
+  var CentreX := 0.0;
+  var CentreY := 0.0;
+  for var Index := 0 to CornerCount - 1 do
+  begin
+    CentreX := CentreX + Shown[Index].X / CornerCount;
+    CentreY := CentreY + Shown[Index].Y / CornerCount;
+  end;
+
+  var Angles: array[0..3] of Double;
+  for var Index := 0 to CornerCount - 1 do
+  begin
+    Angles[Index] := ArcTan2(Shown[Index].Y - CentreY, Shown[Index].X - CentreX);
+    Result.Corners[Index] := Shown[Index];
+  end;
+
+  // Insertion sort of four corners by angle
+  for var Index := 1 to CornerCount - 1 do
+  begin
+    var Position := Index;
+    while (Position > 0) and (Angles[Position - 1] > Angles[Position]) do
+    begin
+      const AngleBefore = Angles[Position - 1];
+      Angles[Position - 1] := Angles[Position];
+      Angles[Position] := AngleBefore;
+      const CornerBefore = Result.Corners[Position - 1];
+      Result.Corners[Position - 1] := Result.Corners[Position];
+      Result.Corners[Position] := CornerBefore;
+      Dec(Position);
+    end;
+  end;
+
+  Result.Bounds := TRectF.Create(Result.Corners[0].X, Result.Corners[0].Y, Result.Corners[0].X, Result.Corners[0].Y);
+  for var Index := 1 to CornerCount - 1 do
+  begin
+    Result.Bounds := TRectF.Create(Min(Result.Bounds.Left, Result.Corners[Index].X), Min(Result.Bounds.Top, Result.Corners[Index].Y),
+                                   Max(Result.Bounds.Right, Result.Corners[Index].X), Max(Result.Bounds.Bottom, Result.Corners[Index].Y));
+  end;
+end;
+
+function TPdfCornerQuad.Contains(const Point: TPointF): Boolean;
+begin
+  const IsInBounds = ((Point.X >= Bounds.Left) and (Point.X <= Bounds.Right) and (Point.Y >= Bounds.Top) and (Point.Y <= Bounds.Bottom));
+  if not IsInBounds then
+  begin
+    Exit(False);
+  end;
+
+  var HasLeftTurn := False;
+  var HasRightTurn := False;
+  for var Index := 0 to CornerCount - 1 do
+  begin
+    const From = Corners[Index];
+    const To_ = Corners[(Index + 1) mod CornerCount];
+    const Cross = (To_.X - From.X) * (Point.Y - From.Y) - (To_.Y - From.Y) * (Point.X - From.X);
+    HasLeftTurn := (HasLeftTurn or (Cross > 0));
+    HasRightTurn := (HasRightTurn or (Cross < 0));
+  end;
+  Result := (not (HasLeftTurn and HasRightTurn));
+end;
+
+{ TPdfWordGrid }
+
+constructor TPdfWordGrid.Create(const WordBoxes: TArray<TRectF>);
+begin
+  inherited Create;
+  SetLength(FCentres, Length(WordBoxes));
+  for var Index := 0 to High(WordBoxes) do
+  begin
+    const Box = WordBoxes[Index];
+    FCentres[Index] := TPointF.Create((Box.Left + Box.Right) / 2, (Box.Top + Box.Bottom) / 2);
+  end;
+
+  FSide := EnsureRange(Trunc(Sqrt(Length(FCentres))), 1, MaxCellsPerSide);
+  FindExtent;
+  FillCells;
+end;
+
+function TPdfWordGrid.ColumnOf(const X: Double): Integer;
+begin
+  Result := Trunc(EnsureRange((X - FLeft) / FCellWidth, 0.0, FSide - 1.0));
+end;
+
+function TPdfWordGrid.RowOf(const Y: Double): Integer;
+begin
+  Result := Trunc(EnsureRange((Y - FTop) / FCellHeight, 0.0, FSide - 1.0));
+end;
+
+function TPdfWordGrid.CellOf(const Point: TPointF): Integer;
+begin
+  Result := RowOf(Point.Y) * FSide + ColumnOf(Point.X);
+end;
+
+// A centre that is not a number belongs to no cell and is never found
+procedure TPdfWordGrid.FindExtent;
+begin
+  var Right := 0.0;
+  var Bottom := 0.0;
+  var IsFirst := True;
+  for var Centre in FCentres do
+  begin
+    if IsNan(Centre.X) or IsNan(Centre.Y) or IsInfinite(Centre.X) or IsInfinite(Centre.Y) then
+    begin
+      Continue;
+    end;
+
+    if IsFirst then
+    begin
+      FLeft := Centre.X;
+      FTop := Centre.Y;
+      Right := Centre.X;
+      Bottom := Centre.Y;
+      IsFirst := False;
+    end
+    else
+    begin
+      FLeft := Min(FLeft, Centre.X);
+      FTop := Min(FTop, Centre.Y);
+      Right := Max(Right, Centre.X);
+      Bottom := Max(Bottom, Centre.Y);
+    end;
+  end;
+
+  FCellWidth := Max((Right - FLeft) / FSide, 1.0);
+  FCellHeight := Max((Bottom - FTop) / FSide, 1.0);
+end;
+
+procedure TPdfWordGrid.FillCells;
+begin
+  const CellCount = FSide * FSide;
+  SetLength(FCellStart, CellCount + 1);
+
+  for var Centre in FCentres do
+  begin
+    if not (IsNan(Centre.X) or IsNan(Centre.Y) or IsInfinite(Centre.X) or IsInfinite(Centre.Y)) then
+    begin
+      Inc(FCellStart[CellOf(Centre) + 1]);
+    end;
+  end;
+  for var Cell := 1 to CellCount do
+  begin
+    Inc(FCellStart[Cell], FCellStart[Cell - 1]);
+  end;
+
+  SetLength(FCellWords, FCellStart[CellCount]);
+  var Fill: TArray<Integer> := Copy(FCellStart, 0, CellCount);
+  for var Word := 0 to High(FCentres) do
+  begin
+    const Centre = FCentres[Word];
+    if not (IsNan(Centre.X) or IsNan(Centre.Y) or IsInfinite(Centre.X) or IsInfinite(Centre.Y)) then
+    begin
+      const Cell = CellOf(Centre);
+      FCellWords[Fill[Cell]] := Word;
+      Inc(Fill[Cell]);
+    end;
+  end;
+end;
+
+procedure TPdfWordGrid.CollectIn(const Quad: TPdfCornerQuad; const Hits: TList<Integer>);
+begin
+  const Bounds = Quad.Bounds;
+  const IsOutside = ((Bounds.Right < FLeft) or (Bounds.Bottom < FTop) or IsNan(Bounds.Left) or IsNan(Bounds.Top));
+  if IsOutside then
+  begin
+    Exit;
+  end;
+
+  const FirstColumn = ColumnOf(Bounds.Left);
+  const LastColumn = ColumnOf(Bounds.Right);
+  const FirstRow = RowOf(Bounds.Top);
+  const LastRow = RowOf(Bounds.Bottom);
+  for var Row := FirstRow to LastRow do
+  begin
+    for var Column := FirstColumn to LastColumn do
+    begin
+      const Cell = Row * FSide + Column;
+      for var Position := FCellStart[Cell] to FCellStart[Cell + 1] - 1 do
+      begin
+        const Word = FCellWords[Position];
+        if Quad.Contains(FCentres[Word]) then
+        begin
+          Hits.Add(Word);
+        end;
+      end;
+    end;
+  end;
+end;
 
 { TPdfContentLinks }
 
@@ -103,92 +352,88 @@ begin
   end;
 end;
 
-class function TPdfContentLinks.PageQuadsOf(const Link: TPdfLink; const Space: TPdfPageSpace): TArray<TArray<TPointF>>;
+class function TPdfContentLinks.PageQuadsOf(const Link: TPdfLink; const Space: TPdfPageSpace): TArray<TPdfCornerQuad>;
 begin
   SetLength(Result, Length(Link.Quads));
   for var Index := 0 to High(Link.Quads) do
   begin
-    const Quad = Link.Quads[Index];
-    Result[Index] := [Space.ToPage(Quad.P1), Space.ToPage(Quad.P2), Space.ToPage(Quad.P3), Space.ToPage(Quad.P4)];
+    Result[Index] := TPdfCornerQuad.Create(Link.Quads[Index], Space);
   end;
 end;
 
-class function TPdfContentLinks.BoxOf(const Quads: TArray<TArray<TPointF>>): TRectF;
+class function TPdfContentLinks.BoxOf(const Quads: TArray<TPdfCornerQuad>): TRectF;
 begin
-  Result := TRectF.Create(0, 0, 0, 0);
-  var IsFirst := True;
-  for var Corners in Quads do
+  if Length(Quads) = 0 then
   begin
-    for var Corner in Corners do
+    Exit(TRectF.Create(0, 0, 0, 0));
+  end;
+
+  Result := Quads[0].Bounds;
+  for var Quad in Quads do
+  begin
+    Result := TRectF.Create(Min(Result.Left, Quad.Bounds.Left), Min(Result.Top, Quad.Bounds.Top), Max(Result.Right, Quad.Bounds.Right),
+                            Max(Result.Bottom, Quad.Bounds.Bottom));
+  end;
+end;
+
+// The words under the quads in the order of the word index, every word once
+class function TPdfContentLinks.CoveredWordsOf(const Quads: TArray<TPdfCornerQuad>; const Grid: TPdfWordGrid): TArray<Integer>;
+begin
+  const Hits = TList<Integer>.Create;
+  try
+    for var Quad in Quads do
     begin
-      if IsFirst then
+      Grid.CollectIn(Quad, Hits);
+    end;
+    Hits.Sort;
+
+    SetLength(Result, Hits.Count);
+    var Count := 0;
+    for var Index := 0 to Hits.Count - 1 do
+    begin
+      const IsNew = ((Index = 0) or (Hits[Index] <> Hits[Index - 1]));
+      if IsNew then
       begin
-        Result := TRectF.Create(Corner.X, Corner.Y, Corner.X, Corner.Y);
-        IsFirst := False;
-      end
-      else
-      begin
-        Result := TRectF.Create(Min(Result.Left, Corner.X), Min(Result.Top, Corner.Y), Max(Result.Right, Corner.X), Max(Result.Bottom, Corner.Y));
+        Result[Count] := Hits[Index];
+        Inc(Count);
       end;
     end;
+    SetLength(Result, Count);
+  finally
+    Hits.Free;
   end;
 end;
 
-// The quad has four corners in turn; the point lies inside when it is on one side of every edge, whichever way the quad turns
-class function TPdfContentLinks.QuadContains(const Corners: TArray<TPointF>; const Point: TPointF): Boolean;
+class procedure TPdfContentLinks.LogLimit(const Page: IPdfPage; const Log: TPdfLog);
 begin
-  const Bounds = BoxOf([Corners]);
-  const IsInBounds = ((Point.X >= Bounds.Left) and (Point.X <= Bounds.Right) and (Point.Y >= Bounds.Top) and (Point.Y <= Bounds.Bottom));
-  if not IsInBounds then
+  var Annotations: TCosArray;
+  const IsOverLimit = (Assigned(Log) and Page.CosObject.TryGetCosArray(TCosNames.Annots, Annotations) and (Annotations.Count > MaxLinksPerPage));
+  if IsOverLimit then
   begin
-    Exit(False);
-  end;
-
-  var HasLeftTurn := False;
-  var HasRightTurn := False;
-  for var Index := 0 to High(Corners) do
-  begin
-    const From = Corners[Index];
-    const To_ = Corners[(Index + 1) mod Length(Corners)];
-    const Cross = (To_.X - From.X) * (Point.Y - From.Y) - (To_.Y - From.Y) * (Point.X - From.X);
-    HasLeftTurn := (HasLeftTurn or (Cross > 0));
-    HasRightTurn := (HasRightTurn or (Cross < 0));
-  end;
-  Result := (not (HasLeftTurn and HasRightTurn));
-end;
-
-class function TPdfContentLinks.CoveredWordsOf(const Quads: TArray<TArray<TPointF>>; const WordBoxes: TArray<TRectF>): TArray<Integer>;
-begin
-  Result := nil;
-  for var WordIndex := 0 to High(WordBoxes) do
-  begin
-    const Box = WordBoxes[WordIndex];
-    const Centre = TPointF.Create((Box.Left + Box.Right) / 2, (Box.Top + Box.Bottom) / 2);
-    for var Corners in Quads do
-    begin
-      if QuadContains(Corners, Centre) then
-      begin
-        Result := Result + [WordIndex];
-        Break;
-      end;
-    end;
+    Log.Warning('The page has more than %d annotations: the links among the others are not listed', [MaxLinksPerPage]);
   end;
 end;
 
-class function TPdfContentLinks.Build(const Page: IPdfPage; const Space: TPdfPageSpace; const Blocks: TArray<TPdfContentBlock>): TArray<TPdfContentLink>;
+class function TPdfContentLinks.Build(const Page: IPdfPage; const Space: TPdfPageSpace; const Blocks: TArray<TPdfContentBlock>;
+                                      const Log: TPdfLog): TArray<TPdfContentLink>;
 begin
   const Links = Page.Links;
-  const WordBoxes = WordBoxesOf(Blocks);
+  LogLimit(Page, Log);
 
-  SetLength(Result, Length(Links));
-  for var Index := 0 to High(Links) do
-  begin
-    const Quads = PageQuadsOf(Links[Index], Space);
-    Result[Index].Kind := Links[Index].Kind;
-    Result[Index].TargetPageIndex := Links[Index].TargetPageIndex;
-    Result[Index].Uri := Links[Index].Uri;
-    Result[Index].Box := BoxOf(Quads);
-    Result[Index].WordIndexes := CoveredWordsOf(Quads, WordBoxes);
+  const Grid = TPdfWordGrid.Create(WordBoxesOf(Blocks));
+  try
+    SetLength(Result, Min(Length(Links), MaxLinksPerPage));
+    for var Index := 0 to High(Result) do
+    begin
+      const Quads = PageQuadsOf(Links[Index], Space);
+      Result[Index].Kind := Links[Index].Kind;
+      Result[Index].TargetPageIndex := Links[Index].TargetPageIndex;
+      Result[Index].Uri := Links[Index].Uri;
+      Result[Index].Box := BoxOf(Quads);
+      Result[Index].WordIndexes := CoveredWordsOf(Quads, Grid);
+    end;
+  finally
+    Grid.Free;
   end;
 end;
 
@@ -316,22 +561,27 @@ begin
   end;
 end;
 
+// The index counts as built when every field has been read. A failure halfway leaves nothing behind, so the next page fails the same way
+// and no page gets a partial list.
 procedure TPdfWidgetIndex.Build;
 begin
-  FIsBuilt := True;
-  var Form: TPDAcroForm;
-  if not FDocument.Catalog.TryGetAcroForm(Form) then
-  begin
-    Exit;
-  end;
-
-  for var Field in Form.GetFieldTree do
-  begin
-    if Field.Kind <> TPdfFieldKind.NonTerminal then
+  try
+    var Form: TPDAcroForm;
+    if FDocument.Catalog.TryGetAcroForm(Form) then
     begin
-      AddWidgetsOf(Field);
+      for var Field in Form.GetFieldTree do
+      begin
+        if Field.Kind <> TPdfFieldKind.NonTerminal then
+        begin
+          AddWidgetsOf(Field);
+        end;
+      end;
     end;
+  except
+    FPlaces.Clear;
+    raise;
   end;
+  FIsBuilt := True;
 end;
 
 function TPdfWidgetIndex.WidgetsOf(const PageIndex: Integer; const Space: TPdfPageSpace): TArray<TPdfContentWidget>;

@@ -21,10 +21,12 @@ implementation
 
 uses
   System.SysUtils,
+  System.Generics.Collections,
   Pdf4D.Api.Attachment.Interfaces,
   Pdf4D.Api.DocumentModel.Interfaces,
   Pdf4D.Api.Field.Interfaces,
   Pdf4D.Api.Outline.Interfaces,
+  Pdf4D.Api.OutlineItem,
   Pdf4D.Api.Page.Interfaces,
   Pdf4D.Api.TextOptions,
   Pdf4D.Extract.Content.Annotations,
@@ -40,6 +42,8 @@ type
   private
     const FullTurn = 360;
     const RightAngle = 90;
+    // The levels of the outline that are read; deeper items are cut, like the viewer does
+    const MaxOutlineDepth = 256;
 
   private
     FDocument: IPdfDocument;
@@ -49,7 +53,10 @@ type
 
     class function NormalizedRotation(const Rotation: Integer): Integer; static;
     class function PermissionsOf(const Permissions: IPdfPermissions): TPdfContentPermissions; static;
-    class function OutlineOf(const Items: TArray<IPdfOutlineItem>): TArray<TPdfOutlineNode>; static;
+    function OutlineOf(const Items: TArray<IPdfOutlineItem>; const Depth: Integer; const Visited: TDictionary<TObject, Boolean>;
+                       var HasLogged: Boolean): TArray<TPdfOutlineNode>;
+    function ReadOutline: TArray<TPdfOutlineNode>;
+    procedure LogOutlineCut(const Reason: string);
     class function FieldsOf(const Fields: TArray<IPdfField>): TArray<TPdfFieldNode>; static;
     class function SubtypeOf(const ModelFile: TPDEmbeddedFile): string; static;
 
@@ -144,16 +151,63 @@ begin
   Result.Bits := Permissions.Bits;
 end;
 
-class function TPdfContentReader.OutlineOf(const Items: TArray<IPdfOutlineItem>): TArray<TPdfOutlineNode>;
+procedure TPdfContentReader.LogOutlineCut(const Reason: string);
 begin
+  const Log = (FDocument as IPdfDocumentModel).ModelDocument.Context.Log;
+  if Assigned(Log) then
+  begin
+    Log.Warning('The outline is cut: %s', [Reason]);
+  end;
+end;
+
+// An item is read once (the model gives the same item again for a cyclic outline) and only down to MaxOutlineDepth levels
+function TPdfContentReader.OutlineOf(const Items: TArray<IPdfOutlineItem>; const Depth: Integer; const Visited: TDictionary<TObject, Boolean>;
+                                     var HasLogged: Boolean): TArray<TPdfOutlineNode>;
+begin
+  if Depth >= MaxOutlineDepth then
+  begin
+    if (Length(Items) > 0) and not HasLogged then
+    begin
+      HasLogged := True;
+      LogOutlineCut(Format('more than %d levels', [MaxOutlineDepth]));
+    end;
+    Exit(nil);
+  end;
+
   SetLength(Result, Length(Items));
+  var Count := 0;
   for var Position := 0 to High(Items) do
   begin
     const Item = Items[Position];
-    Result[Position].Title := Item.Title;
-    Result[Position].PageIndex := 0;
-    Result[Position].HasPageIndex := Item.TryGetPageIndex(Result[Position].PageIndex);
-    Result[Position].Children := OutlineOf(Item.Children);
+    const ModelItem = (Item as TPdfOutlineItem).ModelItem;
+    if Visited.ContainsKey(ModelItem) then
+    begin
+      if not HasLogged then
+      begin
+        HasLogged := True;
+        LogOutlineCut('an item occurs more than once');
+      end;
+      Continue;
+    end;
+
+    Visited.Add(ModelItem, True);
+    Result[Count].Title := Item.Title;
+    Result[Count].PageIndex := 0;
+    Result[Count].HasPageIndex := Item.TryGetPageIndex(Result[Count].PageIndex);
+    Result[Count].Children := OutlineOf(Item.Children, Depth + 1, Visited, HasLogged);
+    Inc(Count);
+  end;
+  SetLength(Result, Count);
+end;
+
+function TPdfContentReader.ReadOutline: TArray<TPdfOutlineNode>;
+begin
+  const Visited = TDictionary<TObject, Boolean>.Create;
+  try
+    var HasLogged := False;
+    Result := OutlineOf(FDocument.Outline, 0, Visited, HasLogged);
+  finally
+    Visited.Free;
   end;
 end;
 
@@ -182,15 +236,21 @@ end;
 procedure TPdfContentReader.ReadInfo(const Content: TPdfDocumentContent);
 begin
   const Info = FDocument.Info;
-  for var Key in Info.Keys do
-  begin
-    var Entry: TPdfInfoEntry;
-    Entry.Key := Key;
-    if not Info.TryGetValue(Key, Entry.Value) then
+  const Entries = TList<TPdfInfoEntry>.Create;
+  try
+    for var Key in Info.Keys do
     begin
-      Entry.Value := '';
+      var Entry: TPdfInfoEntry;
+      Entry.Key := Key;
+      if not Info.TryGetValue(Key, Entry.Value) then
+      begin
+        Entry.Value := '';
+      end;
+      Entries.Add(Entry);
     end;
-    Content.Info := Content.Info + [Entry];
+    Content.Info := Entries.ToArray;
+  finally
+    Entries.Free;
   end;
 
   Content.HasCreationDate := Info.TryGetCreationDate(Content.CreationDate, Content.CreationOffsetMinutes);
@@ -225,7 +285,7 @@ begin
     Result.PageCount := FDocument.PageCount;
     Result.XmpSize := Length(FDocument.XmpMetadata);
     ReadInfo(Result);
-    Result.Outline := OutlineOf(FDocument.Outline);
+    Result.Outline := ReadOutline;
     Result.Fields := FieldsOf(FDocument.Fields);
     ReadAttachments(Result);
   except
@@ -290,7 +350,7 @@ begin
   end;
 
   const Space = TPdfPageSpace.Create(Page.CropBox, Page.Rotation);
-  Content.Links := TPdfContentLinks.Build(Page, Space, Content.Blocks);
+  Content.Links := TPdfContentLinks.Build(Page, Space, Content.Blocks, (FDocument as IPdfDocumentModel).ModelDocument.Context.Log);
   Content.Widgets := FWidgets.WidgetsOf(Page.Index, Space);
 end;
 

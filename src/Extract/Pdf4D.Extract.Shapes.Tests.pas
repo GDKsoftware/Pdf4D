@@ -11,8 +11,10 @@ uses
   System.SysUtils,
   System.Generics.Collections,
   DUnitX.TestFramework,
+  Pdf4D.Api.Document.Interfaces,
   Pdf4D.Common.Defines,
-  Pdf4D.Extract.Content.Interfaces;
+  Pdf4D.Extract.Content.Interfaces,
+  Pdf4D.Tests.PdfBuilder;
 
 type
   [TestFixture]
@@ -26,7 +28,12 @@ type
     FLog: TStringList;
     FReader: IPdfContentReader;
     FPages: TObjectList<TPdfPageContent>;
+    // The streams of the built documents; a document reads its stream until it is released
+    FStreams: TObjectList<TStream>;
+    FDocument: IPdfDocument;
 
+    // The shapes of a page of 400 x 200 (or the page that PageExtra describes) with the given content
+    function ShapesOfContent(const Content: string; const PageExtra: string = '/MediaBox [0 0 400 200]'): TArray<TPdfContentShape>;
     procedure RecordLog(const Level: TPdfLogLevel; const Message: string);
     function GraphicsOptions: TPdfContentOptions;
     function ReadPage(const RelativePath: string; const PageIndex: Integer; const Options: TPdfContentOptions): TPdfPageContent;
@@ -67,6 +74,28 @@ type
 
     [Test]
     procedure TestImagesInModelEqualImageApi;
+
+    // A path that is only a clip, and a path that n ends, give nothing; a clip followed by a stroke is a shape
+    [Test]
+    procedure TestClipOnlyPathGivesNoShape;
+
+    [Test]
+    procedure TestPathEndedByNGivesNoShape;
+
+    [Test]
+    procedure TestClipThenStrokeIsAShape;
+
+    [Test]
+    procedure TestShapesUnderAScalingCtm;
+
+    [Test]
+    procedure TestRuleThresholdIsMeasuredAfterTheCtm;
+
+    [Test]
+    procedure TestShapesOnARotatedPageWithACropBoxOffset;
+
+    [Test]
+    procedure TestHugeLineWidthStaysFinite;
   end;
 
 implementation
@@ -81,13 +110,38 @@ procedure TPdfShapesTests.Setup;
 begin
   FLog := TStringList.Create;
   FPages := TObjectList<TPdfPageContent>.Create;
+  FStreams := TObjectList<TStream>.Create;
 end;
 
 procedure TPdfShapesTests.TearDown;
 begin
   FPages.Free;
   FReader := nil;
+  FDocument := nil;
+  FStreams.Free;
   FLog.Free;
+end;
+
+function TPdfShapesTests.ShapesOfContent(const Content, PageExtra: string): TArray<TPdfContentShape>;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.AddObject(3, Format('<< /Type /Page /Parent 2 0 R %s /Resources << >> /Contents 4 0 R >>', [PageExtra]));
+    Builder.AddStreamObject(4, '', TEncoding.ASCII.GetBytes(Content));
+    Builder.SetRoot(1);
+
+    const Stream = TBytesStream.Create(Builder.Build(TXrefStyle.Table));
+    FStreams.Add(Stream);
+    FDocument := TPdfDocument.Load(Stream, TPdfLoadOptions.Default);
+    FReader := TPdfContent.Open(FDocument, GraphicsOptions);
+    const Page = FReader.ReadPage(0);
+    FPages.Add(Page);
+    Result := Page.Shapes;
+  finally
+    Builder.Free;
+  end;
 end;
 
 procedure TPdfShapesTests.RecordLog(const Level: TPdfLogLevel; const Message: string);
@@ -264,6 +318,70 @@ begin
     Assert.AreEqual(Left.ObjectNumber, Right.ObjectNumber, 'ObjectNumber');
     Assert.AreEqual(Left.IsInline, Right.IsInline, 'IsInline');
     Assert.AreEqual(string.Join(',', Left.Filters), string.Join(',', Right.Filters), 'Filters');
+  end;
+end;
+
+procedure TPdfShapesTests.TestClipOnlyPathGivesNoShape;
+begin
+  Assert.AreEqual(0, Integer(Length(ShapesOfContent('20 20 100 50 re W n'))), 're W n only clips');
+  Assert.AreEqual(1, Integer(Length(ShapesOfContent('q 20 20 100 50 re W n 30 30 40 10 re f Q'))), 'the rectangle after the clip is a shape');
+end;
+
+procedure TPdfShapesTests.TestPathEndedByNGivesNoShape;
+begin
+  const Shapes = ShapesOfContent('10 10 m 100 10 l n 10 50 m 100 50 l S');
+
+  Assert.AreEqual(1, Integer(Length(Shapes)), 'only the path that is stroked');
+  CheckLine(Shapes[0], 10, 150, 100, 150, 1);
+end;
+
+procedure TPdfShapesTests.TestClipThenStrokeIsAShape;
+begin
+  const Shapes = ShapesOfContent('20 20 100 50 re W S');
+
+  Assert.AreEqual(1, Integer(Length(Shapes)), 'W does not take the path away from the stroke');
+  CheckRectangle(Shapes[0], 20, 130, 100, 50, True, False);
+end;
+
+procedure TPdfShapesTests.TestShapesUnderAScalingCtm;
+begin
+  // A line of 1 unit wide under a scale of 2 is 2 pt wide on the page
+  const Shapes = ShapesOfContent('2 0 0 2 0 0 cm 1 w 10 10 m 60 10 l S');
+
+  Assert.AreEqual(1, Integer(Length(Shapes)));
+  CheckLine(Shapes[0], 20, 180, 120, 180, 2);
+end;
+
+procedure TPdfShapesTests.TestRuleThresholdIsMeasuredAfterTheCtm;
+begin
+  // 2 units high is above the limit of 1.5 pt, but under a scale of 0.5 it is 1 pt on the page: a rule
+  const Scaled = ShapesOfContent('0.5 0 0 0.5 0 0 cm 0 0 400 2 re f');
+  Assert.AreEqual(1, Integer(Length(Scaled)));
+  Assert.AreEqual(Ord(TPdfShapeKind.Line), Ord(Scaled[0].Kind), 'a rule after the scale');
+  Assert.AreEqual(1.0, Double(Scaled[0].LineWidth), Tolerance, 'the short side after the scale');
+
+  const Plain = ShapesOfContent('0 0 400 2 re f');
+  Assert.AreEqual(1, Integer(Length(Plain)));
+  Assert.AreEqual(Ord(TPdfShapeKind.Rectangle), Ord(Plain[0].Kind), '2 pt is not a rule');
+end;
+
+// /Rotate 90 and a CropBox of 100 x 200 at (10, 20): a point (x, y) of the page is shown at (y - 20, x - 10)
+procedure TPdfShapesTests.TestShapesOnARotatedPageWithACropBoxOffset;
+begin
+  const Shapes = ShapesOfContent('1 w 30 40 m 80 40 l S 30 100 50 20 re S', '/MediaBox [0 0 300 300] /CropBox [10 20 110 220] /Rotate 90');
+
+  Assert.AreEqual(2, Integer(Length(Shapes)));
+  CheckLine(Shapes[0], 20, 20, 20, 70, 1);
+  CheckRectangle(Shapes[1], 80, 20, 20, 50, True, False);
+end;
+
+procedure TPdfShapesTests.TestHugeLineWidthStaysFinite;
+begin
+  const Shapes = ShapesOfContent('100000000000000000000 0 0 100000000000000000000 0 0 cm 100000000000000000000 w 1 1 m 2 1 l S');
+
+  for var Shape in Shapes do
+  begin
+    Assert.IsFalse(Shape.LineWidth.IsInfinity or Shape.LineWidth.IsNan, 'the line width is a finite number');
   end;
 end;
 
