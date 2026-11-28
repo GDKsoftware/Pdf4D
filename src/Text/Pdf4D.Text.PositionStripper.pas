@@ -12,7 +12,9 @@ uses
   System.Classes,
   System.Generics.Collections,
   Pdf4D.Common.Log,
+  Pdf4D.Font.Descriptor,
   Pdf4D.Model.Document,
+  Pdf4D.Font.Base,
   Pdf4D.Model.Page,
   Pdf4D.Text.PositionedText,
   Pdf4D.Text.Stripper,
@@ -30,7 +32,20 @@ type
     FBuilder: TStringBuilder;
     FGlyphs: TList<TPdfGlyphBox>;
     FCharToGlyph: TList<Integer>;
+    FFonts: TList<TPdfGlyphFont>;
+    FParagraphStarts: TList<Integer>;
+    // The index in FFonts of a font object at a size, so that the descriptor is read once per font and size
+    FFontCache: TDictionary<string, Integer>;
+    // The index in FFonts of a font description, so that equal fonts of different objects share an index
+    FFontIndices: TDictionary<string, Integer>;
 
+    class function WithoutSubsetPrefix(const BaseFont: string): string; static;
+    class function DescribeFont(const Font: TPDFont; const Size: Single): TPdfGlyphFont; static;
+    class function IsBold(const Name: string; const Descriptor: TPDFontDescriptor): Boolean; static;
+    class function IsItalic(const Name: string; const Descriptor: TPDFontDescriptor): Boolean; static;
+    function FontIndexOf(const Position: TTextPosition): Integer;
+    function ParagraphStartsWithin(const TextLength: Integer): TArray<Integer>;
+    function AddFont(const Description: TPdfGlyphFont): Integer;
     procedure PadCharsTo(const Count: Integer);
     function AddGlyph(const Position: TTextPosition): Integer;
     procedure MapWord(const Text: string; const Positions: TArray<TTextPosition>);
@@ -45,6 +60,7 @@ type
 
     procedure BeginPage(const Page: TPDPage); override;
     procedure WriteLineSeparator; override;
+    procedure WriteParagraphStart; override;
     procedure WriteString(const Text: string; const TextPositions: TArray<TTextPosition>); override;
 
   public
@@ -58,8 +74,14 @@ type
 implementation
 
 uses
+  System.StrUtils,
   Pdf4D.Common.Quad,
   Pdf4D.Text.GlyphQuad;
+
+const
+  // "ABCDEF+": six capital letters and a plus sign mark a subset font
+  SubsetPrefixLength = 6;
+  BoldWeight = 600;
 
 { TPdfPositionStripper }
 
@@ -68,10 +90,18 @@ begin
   inherited Create;
   FGlyphs := TList<TPdfGlyphBox>.Create;
   FCharToGlyph := TList<Integer>.Create;
+  FFonts := TList<TPdfGlyphFont>.Create;
+  FParagraphStarts := TList<Integer>.Create;
+  FFontCache := TDictionary<string, Integer>.Create;
+  FFontIndices := TDictionary<string, Integer>.Create;
 end;
 
 destructor TPdfPositionStripper.Destroy;
 begin
+  FFontIndices.Free;
+  FFontCache.Free;
+  FParagraphStarts.Free;
+  FFonts.Free;
   FCharToGlyph.Free;
   FGlyphs.Free;
   inherited;
@@ -81,6 +111,10 @@ function TPdfPositionStripper.Extract(const Document: TPDDocument): TPdfPosition
 begin
   FGlyphs.Clear;
   FCharToGlyph.Clear;
+  FFonts.Clear;
+  FParagraphStarts.Clear;
+  FFontCache.Clear;
+  FFontIndices.Clear;
   FPageIndex := -1;
   FLineIndex := -1;
   FWordIndex := -1;
@@ -93,7 +127,7 @@ begin
 
     const Text = Builder.ToString;
     PadCharsTo(Length(Text));
-    Result := TPdfPositionedText.Create(Text, FGlyphs.ToArray, FCharToGlyph.ToArray);
+    Result := TPdfPositionedText.Create(Text, FGlyphs.ToArray, FCharToGlyph.ToArray, FFonts.ToArray, ParagraphStartsWithin(Length(Text)));
   finally
     FBuilder := nil;
     FLog := nil;
@@ -117,6 +151,31 @@ begin
   Inc(FLineIndex);
 end;
 
+// Nothing extra is written: the start is only noted, as the position of the first character of the paragraph in the text
+procedure TPdfPositionStripper.WriteParagraphStart;
+begin
+  inherited;
+
+  const Start = FBuilder.Length + 1;
+  if (FParagraphStarts.Count = 0) or (FParagraphStarts[FParagraphStarts.Count - 1] < Start) then
+  begin
+    FParagraphStarts.Add(Start);
+  end;
+end;
+
+// A start at the end of the text (for instance the one that a last paragraph end opens) has no character
+function TPdfPositionStripper.ParagraphStartsWithin(const TextLength: Integer): TArray<Integer>;
+begin
+  Result := nil;
+  for var Start in FParagraphStarts do
+  begin
+    if Start <= TextLength then
+    begin
+      Result := Result + [Start];
+    end;
+  end;
+end;
+
 procedure TPdfPositionStripper.WriteString(const Text: string; const TextPositions: TArray<TTextPosition>);
 begin
   // What was written outside the words (separators, paragraph and page marks) has no glyph
@@ -127,6 +186,86 @@ begin
 
   MapWord(Text, TextPositions);
   PadCharsTo(FBuilder.Length);
+end;
+
+class function TPdfPositionStripper.WithoutSubsetPrefix(const BaseFont: string): string;
+begin
+  const HasPrefix = (Length(BaseFont) > SubsetPrefixLength) and (BaseFont[SubsetPrefixLength + 1] = '+');
+  if not HasPrefix then
+  begin
+    Exit(BaseFont);
+  end;
+
+  for var Index := 1 to SubsetPrefixLength do
+  begin
+    if not CharInSet(BaseFont[Index], ['A'..'Z']) then
+    begin
+      Exit(BaseFont);
+    end;
+  end;
+  Result := Copy(BaseFont, SubsetPrefixLength + 2, MaxInt);
+end;
+
+// The descriptor decides; the name is the fallback for a font whose descriptor says nothing about it
+class function TPdfPositionStripper.IsBold(const Name: string; const Descriptor: TPDFontDescriptor): Boolean;
+begin
+  if Assigned(Descriptor) and (Descriptor.IsForceBold or (Descriptor.FontWeight >= BoldWeight)) then
+  begin
+    Exit(True);
+  end;
+  Result := ContainsText(Name, 'Bold') or ContainsText(Name, 'Black') or ContainsText(Name, 'Heavy');
+end;
+
+class function TPdfPositionStripper.IsItalic(const Name: string; const Descriptor: TPDFontDescriptor): Boolean;
+begin
+  if Assigned(Descriptor) and (Descriptor.IsItalic or (Descriptor.ItalicAngle <> 0)) then
+  begin
+    Exit(True);
+  end;
+  Result := ContainsText(Name, 'Italic') or ContainsText(Name, 'Oblique');
+end;
+
+class function TPdfPositionStripper.DescribeFont(const Font: TPDFont; const Size: Single): TPdfGlyphFont;
+begin
+  var Descriptor: TPDFontDescriptor := nil;
+  Font.TryGetFontDescriptor(Descriptor);
+
+  var BaseFont := Font.Name;
+  if (BaseFont = '') and Assigned(Descriptor) then
+  begin
+    BaseFont := Descriptor.FontName;
+  end;
+
+  Result.Name := WithoutSubsetPrefix(BaseFont);
+  Result.Size := Size;
+  Result.Bold := IsBold(Result.Name, Descriptor);
+  Result.Italic := IsItalic(Result.Name, Descriptor);
+end;
+
+function TPdfPositionStripper.AddFont(const Description: TPdfGlyphFont): Integer;
+begin
+  const Key = Format('%s|%.3f|%d|%d', [Description.Name, Double(Description.Size), Ord(Description.Bold), Ord(Description.Italic)]);
+  if not FFontIndices.TryGetValue(Key, Result) then
+  begin
+    Result := FFonts.Add(Description);
+    FFontIndices.Add(Key, Result);
+  end;
+end;
+
+function TPdfPositionStripper.FontIndexOf(const Position: TTextPosition): Integer;
+begin
+  if not Assigned(Position.Font) then
+  begin
+    Exit(-1);
+  end;
+
+  const Size = Position.FontSizeInPt;
+  const CacheKey = Format('%d|%.3f', [NativeInt(Position.Font), Double(Size)]);
+  if not FFontCache.TryGetValue(CacheKey, Result) then
+  begin
+    Result := AddFont(DescribeFont(Position.Font, Size));
+    FFontCache.Add(CacheKey, Result);
+  end;
 end;
 
 procedure TPdfPositionStripper.PadCharsTo(const Count: Integer);
@@ -153,6 +292,7 @@ begin
   Box.Quad := Quad;
   Box.WidthOfSpace := Position.WidthOfSpace;
   Box.ActualTextSpan := Position.ActualTextSpan;
+  Box.FontIndex := FontIndexOf(Position);
   Result := FGlyphs.Add(Box);
 end;
 
