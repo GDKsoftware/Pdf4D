@@ -64,22 +64,25 @@ type
     class function ObjectDifference(const Expected, Actual: TJSONObject; const Path: string): string; static;
     class function ArrayDifference(const Expected, Actual: TJSONArray; const Path: string): string; static;
     class function Shortened(const Text: string): string; static;
-    class function WithLineFeeds(const Text: string): string; static;
+    class function IsKnownUnloadable(const RelativePath: string): Boolean; static;
+    // Exports the bytes of a document of PageCount pages with every option on, and checks that the memory in use stays level
+    class procedure CheckMemoryStaysLevel(const Bytes: TBytes; const PageCount: Integer); static;
     class procedure RequireCorpus(const RelativePath: string); static;
 
   public
-    // The export of five documents (two invoices, rotated text, links and widgets, an attachment) with the default options and the
-    // graphics on, indented, equals tests/golden/json/<name>.json as parsed JSON. A missing golden fails; PDF4D_RECORD_JSON=1 writes them.
+    // The export of six documents (two invoices, rotated text, links and widgets, an attachment, images with their filters) with the
+    // default options and the graphics on, indented, equals tests/golden/json/<name>.json as parsed JSON. A missing golden fails; PDF4D_RECORD_JSON=1 writes them.
     [Test]
     [TestCase('InvoiceEdge', 'generated/invoices/edge-print.pdf')]
     [TestCase('InvoiceSkia', 'generated/invoices/skia-draw.pdf')]
     [TestCase('RotatedText', 'generated/extract/text-rotated.pdf')]
     [TestCase('LinksWidgets', 'generated/extract/links-widgets.pdf')]
     [TestCase('Attachment', 'pdfbox/org/apache/pdfbox/pdfparser/embedded_zip.pdf')]
+    [TestCase('ImagesFilters', 'generated/extract/images-filters.pdf')]
     procedure TestGoldenFiles(const RelativePath: string);
 
     // Every file of the corpus and of generated/extract, with every option on, gives UTF-8 without a byte order mark that parses and
-    // that has every page
+    // that has every page, none of them with an error. The files that cannot be loaded are the known ones.
     [Test]
     [TestCaseProvider('Pdf4DImageCorpus')]
     procedure TestWholeCorpusExportsWithoutError(const RelativePath: string);
@@ -88,6 +91,10 @@ type
     // the last page (the caches of the document are warm after a first export)
     [Test]
     procedure TestMemoryDoesNotGrowWithPages;
+
+    // 1 000 pages that each have an image, half of them the same one: the same bounds hold with the image data on
+    [Test]
+    procedure TestMemoryDoesNotGrowWithImagePages;
 
     // One page that draws the same image 3 000 times: every placement is listed, the data is written once, and it is quick
     [Test]
@@ -114,6 +121,13 @@ const
   GoldenSubFolder = 'json';
   MaxShownLength = 80;
   AverageBlockBytes = 64;
+  ImagePageCount = 1000;
+  KnownUnloadableFiles: array[0..4] of string = (
+    'pdfbox/org/apache/pdfbox/encryption/AES128ExposedMeta.pdf',
+    'pdfbox/org/apache/pdfbox/encryption/AES256ExposedMeta.pdf',
+    'pdfbox/org/apache/pdfbox/encryption/AESkeylength128.pdf',
+    'pdfbox/org/apache/pdfbox/encryption/AESkeylength256.pdf',
+    'pdfbox/org/apache/pdfbox/pdfparser/PDFBOX-6041-example.pdf');
 
 { TJsonMemoryReader }
 
@@ -240,10 +254,17 @@ begin
   end;
 end;
 
-// The text of a page separates its lines with the line break of the platform, so the goldens of Windows must hold on Linux too
-class function TJsonExportTests.WithLineFeeds(const Text: string): string;
+// The files of the corpus that cannot be loaded: four are encrypted with a certificate, and one has no root object
+class function TJsonExportTests.IsKnownUnloadable(const RelativePath: string): Boolean;
 begin
-  Result := Text.Replace(#13#10, #10);
+  Result := False;
+  for var Known in KnownUnloadableFiles do
+  begin
+    if RelativePath = Known then
+    begin
+      Exit(True);
+    end;
+  end;
 end;
 
 class function TJsonExportTests.ObjectDifference(const Expected, Actual: TJSONObject; const Path: string): string;
@@ -323,7 +344,8 @@ begin
   end
   else if Expected is TJSONString then
   begin
-    if WithLineFeeds(Expected.Value) <> WithLineFeeds(Actual.Value) then
+    // A text has line feeds as line breaks on every platform, so a carriage return fails here
+    if Expected.Value <> Actual.Value then
     begin
       Result := Format('%s is "%s" instead of "%s"', [Path, Shortened(Actual.Value), Shortened(Expected.Value)]);
     end;
@@ -374,9 +396,10 @@ begin
   try
     Document := TPdfDocument.Load(TCorpus.PdfPath(RelativePath), LoadOptions);
   except
-    on EPdfException do
+    on Failure: EPdfException do
     begin
-      // A file that cannot be opened, such as an encrypted one without its password, has nothing to export
+      // A file that cannot be opened has nothing to export; a file that could be opened before is a regression
+      Assert.IsTrue(IsKnownUnloadable(RelativePath), Format('%s cannot be loaded: %s', [RelativePath, Failure.Message]));
       Exit;
     end;
   end;
@@ -390,6 +413,14 @@ begin
       const Pages = TJSONObject(Root).GetValue('pages') as TJSONArray;
       Assert.IsNotNull(Pages, RelativePath + ': pages');
       Assert.AreEqual(Document.PageCount, Pages.Count, RelativePath + ': one entry per page');
+      for var PageValue in Pages do
+      begin
+        const Error = (PageValue as TJSONObject).GetValue('error');
+        if Assigned(Error) then
+        begin
+          Assert.Fail(Format('%s: a page could not be read: %s', [RelativePath, Shortened(Error.Value)]));
+        end;
+      end;
     finally
       Root.Free;
     end;
@@ -400,26 +431,36 @@ end;
 
 procedure TJsonExportTests.TestMemoryDoesNotGrowWithPages;
 begin
-  const Stream = TBytesStream.Create(TJsonDocuments.Pages(MemoryPageCount));
+  CheckMemoryStaysLevel(TJsonDocuments.Pages(MemoryPageCount), MemoryPageCount);
+end;
+
+procedure TJsonExportTests.TestMemoryDoesNotGrowWithImagePages;
+begin
+  CheckMemoryStaysLevel(TJsonDocuments.ImagePages(ImagePageCount), ImagePageCount);
+end;
+
+class procedure TJsonExportTests.CheckMemoryStaysLevel(const Bytes: TBytes; const PageCount: Integer);
+begin
+  const Stream = TBytesStream.Create(Bytes);
   var Document: IPdfDocument := nil;
   try
     Document := TPdfDocument.Load(Stream, TPdfLoadOptions.Default);
-    Assert.AreEqual(MemoryPageCount, Document.PageCount);
+    Assert.AreEqual(PageCount, Document.PageCount);
 
     const Warm = TJsonDiscardStream.Create;
     try
-      TPdfJsonExporter.Export(Document, Warm, TPdfJsonOptions.Default);
+      TPdfJsonExporter.Export(Document, Warm, TJsonExportRun.AllOptions);
     finally
       Warm.Free;
     end;
 
     const Measured = TJsonDiscardStream.Create;
-    TJsonMemoryReader.Reset(FirstMeasuredPage, MemoryPageCount - 1);
+    TJsonMemoryReader.Reset(FirstMeasuredPage, PageCount - 1);
     TPdfJsonExporter.ReaderHook := TJsonMemoryReader.Wrap;
     try
-      TPdfJsonExporter.Export(Document, Measured, TPdfJsonOptions.Default);
+      TPdfJsonExporter.Export(Document, Measured, TJsonExportRun.AllOptions);
 
-      Assert.IsTrue(Measured.TotalBytes > MemoryPageCount, 'Every page was written');
+      Assert.IsTrue(Measured.TotalBytes > PageCount, 'Every page was written');
       Assert.IsTrue(Measured.MostLivePages <= 1, Format('%d page models were alive at a write', [Measured.MostLivePages]));
       Assert.IsTrue(TJsonMemoryReader.MostLiveAfterRead <= 1, Format('%d page models were alive after a read', [TJsonMemoryReader.MostLiveAfterRead]));
       Assert.IsTrue(Measured.LargestWrite <= MaxWriteInBytes, Format('The writer wrote %d bytes at once', [Measured.LargestWrite]));

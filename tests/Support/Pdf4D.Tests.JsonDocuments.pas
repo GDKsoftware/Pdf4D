@@ -49,6 +49,8 @@ type
   public
     // Count pages of 200 x 200, each with two lines of text
     class function Pages(const Count: Integer): TBytes; static;
+    // Count pages of 200 x 200 that each draw a 4 x 4 image: the pages with an even index the same one, the others one of their own
+    class function ImagePages(const Count: Integer): TBytes; static;
     // One page that draws the same 4 x 4 image Placements times
     class function ReusedImage(const Placements: Integer): TBytes; static;
     // One page with an outline whose only item is its own first child and its own next item
@@ -172,6 +174,51 @@ begin
     finally
       Kids.Free;
     end;
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.SetRoot(1);
+    Result := Builder.Build(TXrefStyle.Table);
+  finally
+    Builder.Free;
+  end;
+end;
+
+class function TJsonDocuments.ImagePages(const Count: Integer): TBytes;
+const
+  SharedImage = 5;
+  ObjectsPerPage = 3;
+  FirstPageObject = 10;
+  ImageSize = 16;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    const Kids = TStringBuilder.Create;
+    try
+      for var Index := 0 to Count - 1 do
+      begin
+        const PageNumber = FirstPageObject + Index * ObjectsPerPage;
+        const IsShared = (Index mod 2 = 0);
+        const ImageNumber = IfThen(IsShared, SharedImage, PageNumber + 2);
+        Kids.Append(Format('%d 0 R ', [PageNumber]));
+        Builder.AddObject(PageNumber, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 %d 0 R >> >> /Contents %d 0 R >>',
+                                             [ImageNumber, PageNumber + 1]));
+        Builder.AddStreamObject(PageNumber + 1, '', TEncoding.ASCII.GetBytes('q 100 0 0 100 10 10 cm /Im1 Do Q'));
+        if not IsShared then
+        begin
+          var Pixels: TBytes;
+          SetLength(Pixels, ImageSize);
+          for var Pixel := 0 to ImageSize - 1 do
+          begin
+            Pixels[Pixel] := Byte(Index + Pixel);
+          end;
+          Builder.AddStreamObject(ImageNumber, '/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8', Pixels);
+        end;
+      end;
+      Builder.AddObject(2, Format('<< /Type /Pages /Kids [%s] /Count %d >>', [Kids.ToString, Count]));
+    finally
+      Kids.Free;
+    end;
+    Builder.AddStreamObject(SharedImage, '/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8',
+                            TEncoding.ASCII.GetBytes('0123456789ABCDEF'));
     Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
     Builder.SetRoot(1);
     Result := Builder.Build(TXrefStyle.Table);

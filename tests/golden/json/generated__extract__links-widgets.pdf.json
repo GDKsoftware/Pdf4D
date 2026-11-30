@@ -73,7 +73,7 @@
             "width": 400,
             "height": 400,
             "rotation": 0,
-            "text": "Visit Pdf4D today\r\nNext page\r\nNamed link\r\n",
+            "text": "Visit Pdf4D today\nNext page\nNamed link\n",
             "fonts": [
                 {
                     "name": "Helvetica",
@@ -345,7 +345,7 @@
             "width": 300,
             "height": 300,
             "rotation": 0,
-            "text": "Second page\r\n",
+            "text": "Second page\n",
             "fonts": [
                 {
                     "name": "Helvetica",

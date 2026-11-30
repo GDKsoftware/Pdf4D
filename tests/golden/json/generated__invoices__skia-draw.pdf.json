@@ -43,7 +43,7 @@
             "width": 595,
             "height": 842,
             "rotation": 0,
-            "text": "INVOICE Invoice number INV-2031-0417\r\nInvoice date 2031-03-14\r\nQuillon Harbor Trading Ltd Due date 2031-04-13\r\n14 Foxglove Lane Customer number C-90417\r\nExampleton 00000\r\nTestland\r\nBill to\r\nMarlowe Orchard Supplies Inc.\r\n3 Imaginary Street\r\nSampletown 99999\r\nTestland\r\nItem Description Qty Unit price Amount\r\nA-100 Cedar planter box, small 12 18.50 222.00\r\nA-205 Copper watering can, 5 litre 6 42.75 256.50\r\nB-310 Garden twine, 200 m spool 40 3.20 128.00\r\nB-415 Pruning shears, forged steel 8 27.90 223.20\r\nC-020 Seed tray set, 12 pieces 25 9.95 248.75\r\nS-001 Freight and handling 1 35.00 35.00\r\nSubtotal 1,113.45\r\nVAT 21% 233.82\r\nTotal due (EUR) 1,347.27\r\nPlease pay within 30 days to account TL00 0000 0000 0000 00, quoting invoice number INV-2031-0417.\r\nThis invoice is entirely fictional and was made as test data. All names, addresses, numbers and amounts are invented.\r\nTerms: late payments are subject to an interest charge of 1.5% per month on the outstanding balance. Goods remain the property\r\nof the seller until paid in full. Complaints must be reported in writing within 14 days after the date of delivery.\r\n",
+            "text": "INVOICE Invoice number INV-2031-0417\nInvoice date 2031-03-14\nQuillon Harbor Trading Ltd Due date 2031-04-13\n14 Foxglove Lane Customer number C-90417\nExampleton 00000\nTestland\nBill to\nMarlowe Orchard Supplies Inc.\n3 Imaginary Street\nSampletown 99999\nTestland\nItem Description Qty Unit price Amount\nA-100 Cedar planter box, small 12 18.50 222.00\nA-205 Copper watering can, 5 litre 6 42.75 256.50\nB-310 Garden twine, 200 m spool 40 3.20 128.00\nB-415 Pruning shears, forged steel 8 27.90 223.20\nC-020 Seed tray set, 12 pieces 25 9.95 248.75\nS-001 Freight and handling 1 35.00 35.00\nSubtotal 1,113.45\nVAT 21% 233.82\nTotal due (EUR) 1,347.27\nPlease pay within 30 days to account TL00 0000 0000 0000 00, quoting invoice number INV-2031-0417.\nThis invoice is entirely fictional and was made as test data. All names, addresses, numbers and amounts are invented.\nTerms: late payments are subject to an interest charge of 1.5% per month on the outstanding balance. Goods remain the property\nof the seller until paid in full. Complaints must be reported in writing within 14 days after the date of delivery.\n",
             "fonts": [
                 {
                     "name": "LiberationSans",
@@ -173,7 +173,7 @@
                     ]
                 },
                 {
-                    "text": "Invoice date 2031-03-14\r\nQuillon Harbor Trading Ltd Due date 2031-04-13\r\n14 Foxglove Lane Customer number C-90417\r\nExampleton 00000\r\nTestland",
+                    "text": "Invoice date 2031-03-14\nQuillon Harbor Trading Ltd Due date 2031-04-13\n14 Foxglove Lane Customer number C-90417\nExampleton 00000\nTestland",
                     "box": {
                         "left": 42.5,
                         "top": 74.95,
@@ -592,7 +592,7 @@
                     ]
                 },
                 {
-                    "text": "Marlowe Orchard Supplies Inc.\r\n3 Imaginary Street\r\nSampletown 99999\r\nTestland",
+                    "text": "Marlowe Orchard Supplies Inc.\n3 Imaginary Street\nSampletown 99999\nTestland",
                     "box": {
                         "left": 42.5,
                         "top": 178.95,
@@ -1890,7 +1890,7 @@
                     ]
                 },
                 {
-                    "text": "Subtotal 1,113.45\r\nVAT 21% 233.82",
+                    "text": "Subtotal 1,113.45\nVAT 21% 233.82",
                     "box": {
                         "left": 380,
                         "top": 410.95,
@@ -2294,7 +2294,7 @@
                     ]
                 },
                 {
-                    "text": "This invoice is entirely fictional and was made as test data. All names, addresses, numbers and amounts are invented.\r\nTerms: late payments are subject to an interest charge of 1.5% per month on the outstanding balance. Goods remain the property\r\nof the seller until paid in full. Complaints must be reported in writing within 14 days after the date of delivery.",
+                    "text": "This invoice is entirely fictional and was made as test data. All names, addresses, numbers and amounts are invented.\nTerms: late payments are subject to an interest charge of 1.5% per month on the outstanding balance. Goods remain the property\nof the seller until paid in full. Complaints must be reported in writing within 14 days after the date of delivery.",
                     "box": {
                         "left": 42.5,
                         "top": 517.66,

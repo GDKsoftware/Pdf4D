@@ -1,0 +1,381 @@
+{
+    "schemaVersion": "1.0",
+    "producer": "Pdf4D 1.0.0",
+    "options": {
+        "textDetail": "words",
+        "includeFonts": true,
+        "includeQuads": false,
+        "includeImages": true,
+        "includeImageData": false,
+        "includeGraphics": true,
+        "includeAttachmentData": false,
+        "includeXmp": false,
+        "startPage": 0,
+        "endPage": 0
+    },
+    "document": {
+        "version": 1.7,
+        "encrypted": false,
+        "permissions": {
+            "print": true,
+            "modify": true,
+            "extractContent": true,
+            "modifyAnnotations": true,
+            "fillInForm": true,
+            "extractForAccessibility": true,
+            "assembleDocument": true,
+            "printFaithful": true,
+            "ownerPermission": true,
+            "bits": -4
+        },
+        "pageCount": 1
+    },
+    "pages": [
+        {
+            "index": 0,
+            "width": 400,
+            "height": 800,
+            "rotation": 0,
+            "text": "\n",
+            "images": [
+                {
+                    "index": 0,
+                    "box": {
+                        "left": 20,
+                        "top": 60,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        20,
+                        700
+                    ],
+                    "pixelWidth": 61,
+                    "pixelHeight": 45,
+                    "bitsPerComponent": 8,
+                    "componentCount": 3,
+                    "colorSpace": "DeviceRGB",
+                    "filters": [
+                        "DCTDecode"
+                    ],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "3 0"
+                },
+                {
+                    "index": 1,
+                    "box": {
+                        "left": 80,
+                        "top": 60,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        80,
+                        700
+                    ],
+                    "pixelWidth": 4,
+                    "pixelHeight": 4,
+                    "bitsPerComponent": 8,
+                    "componentCount": 3,
+                    "colorSpace": "DeviceRGB",
+                    "filters": [
+                        "FlateDecode"
+                    ],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "4 0"
+                },
+                {
+                    "index": 2,
+                    "box": {
+                        "left": 140,
+                        "top": 60,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        140,
+                        700
+                    ],
+                    "pixelWidth": 61,
+                    "pixelHeight": 45,
+                    "bitsPerComponent": 8,
+                    "componentCount": 3,
+                    "colorSpace": "DeviceRGB",
+                    "filters": [
+                        "FlateDecode",
+                        "DCTDecode"
+                    ],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "5 0"
+                },
+                {
+                    "index": 3,
+                    "box": {
+                        "left": 200,
+                        "top": 60,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        200,
+                        700
+                    ],
+                    "pixelWidth": 96,
+                    "pixelHeight": 64,
+                    "bitsPerComponent": 1,
+                    "componentCount": 1,
+                    "colorSpace": "DeviceGray",
+                    "filters": [
+                        "CCITTFaxDecode"
+                    ],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "6 0"
+                },
+                {
+                    "index": 4,
+                    "box": {
+                        "left": 260,
+                        "top": 60,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        260,
+                        700
+                    ],
+                    "pixelWidth": 4,
+                    "pixelHeight": 4,
+                    "bitsPerComponent": 8,
+                    "componentCount": 1,
+                    "colorSpace": "Indexed",
+                    "filters": [],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "7 0"
+                },
+                {
+                    "index": 5,
+                    "box": {
+                        "left": 320,
+                        "top": 60,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        320,
+                        700
+                    ],
+                    "pixelWidth": 2,
+                    "pixelHeight": 2,
+                    "bitsPerComponent": 8,
+                    "componentCount": 4,
+                    "colorSpace": "DeviceCMYK",
+                    "filters": [],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "8 0"
+                },
+                {
+                    "index": 6,
+                    "box": {
+                        "left": 20,
+                        "top": 120,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        20,
+                        640
+                    ],
+                    "pixelWidth": 2,
+                    "pixelHeight": 2,
+                    "bitsPerComponent": 8,
+                    "componentCount": 3,
+                    "colorSpace": "DeviceRGB",
+                    "filters": [
+                        "FlateDecode"
+                    ],
+                    "stencil": false,
+                    "hasMask": true,
+                    "inline": false,
+                    "objectKey": "10 0"
+                },
+                {
+                    "index": 7,
+                    "box": {
+                        "left": 80,
+                        "top": 120,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        80,
+                        640
+                    ],
+                    "pixelWidth": 8,
+                    "pixelHeight": 8,
+                    "bitsPerComponent": 1,
+                    "componentCount": 1,
+                    "filters": [],
+                    "stencil": true,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "11 0"
+                },
+                {
+                    "index": 8,
+                    "box": {
+                        "left": 140,
+                        "top": 120,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        140,
+                        640
+                    ],
+                    "pixelWidth": 4,
+                    "pixelHeight": 4,
+                    "bitsPerComponent": 8,
+                    "componentCount": 3,
+                    "colorSpace": "DeviceRGB",
+                    "filters": [
+                        "FlateDecode"
+                    ],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "12 0"
+                },
+                {
+                    "index": 9,
+                    "box": {
+                        "left": 200,
+                        "top": 120,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        200,
+                        640
+                    ],
+                    "pixelWidth": 4,
+                    "pixelHeight": 4,
+                    "bitsPerComponent": 0,
+                    "componentCount": 0,
+                    "filters": [
+                        "JPXDecode"
+                    ],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "13 0"
+                },
+                {
+                    "index": 10,
+                    "box": {
+                        "left": 260,
+                        "top": 120,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        260,
+                        640
+                    ],
+                    "pixelWidth": 2,
+                    "pixelHeight": 2,
+                    "bitsPerComponent": 8,
+                    "componentCount": 3,
+                    "colorSpace": "ICCBased",
+                    "filters": [],
+                    "stencil": false,
+                    "hasMask": false,
+                    "inline": false,
+                    "objectKey": "15 0"
+                },
+                {
+                    "index": 11,
+                    "box": {
+                        "left": 320,
+                        "top": 120,
+                        "width": 40,
+                        "height": 40
+                    },
+                    "matrix": [
+                        40,
+                        0,
+                        0,
+                        40,
+                        320,
+                        640
+                    ],
+                    "pixelWidth": 2,
+                    "pixelHeight": 2,
+                    "bitsPerComponent": 8,
+                    "componentCount": 3,
+                    "colorSpace": "DeviceRGB",
+                    "filters": [],
+                    "stencil": false,
+                    "hasMask": true,
+                    "inline": false,
+                    "objectKey": "17 0"
+                }
+            ]
+        }
+    ]
+}

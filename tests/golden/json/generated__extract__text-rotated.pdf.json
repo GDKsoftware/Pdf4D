@@ -36,7 +36,7 @@
             "width": 500,
             "height": 600,
             "rotation": 0,
-            "text": "UL UR\r\nLL LR\r\n",
+            "text": "UL UR\nLL LR\n",
             "fonts": [
                 {
                     "name": "Helvetica",
@@ -181,7 +181,7 @@
             "width": 600,
             "height": 500,
             "rotation": 90,
-            "text": "UL UR\r\nLL LR\r\n",
+            "text": "UL UR\nLL LR\n",
             "fonts": [
                 {
                     "name": "Helvetica",
@@ -326,7 +326,7 @@
             "width": 500,
             "height": 600,
             "rotation": 180,
-            "text": "UL UR\r\nLL LR\r\n",
+            "text": "UL UR\nLL LR\n",
             "fonts": [
                 {
                     "name": "Helvetica",
@@ -471,7 +471,7 @@
             "width": 600,
             "height": 500,
             "rotation": 270,
-            "text": "UL UR\r\nLL LR\r\n",
+            "text": "UL UR\nLL LR\n",
             "fonts": [
                 {
                     "name": "Helvetica",
@@ -616,7 +616,7 @@
             "width": 600,
             "height": 800,
             "rotation": 0,
-            "text": "UL UR\r\nLL LR\r\n",
+            "text": "UL UR\nLL LR\n",
             "fonts": [
                 {
                     "name": "Helvetica",
