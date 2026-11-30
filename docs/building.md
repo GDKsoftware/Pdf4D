@@ -80,6 +80,8 @@ The acceptance tests are in `tests\FMX\Acceptance`. `Pdf4D.Tests.FmxViewerFlows.
 
 ## The demo
 
+`demos\Console\pdf2json.dproj` is the console demo of the content model and the JSON export (see "Content and JSON export" in the README): `pdf2json <input.pdf> [<output.json>] [options]`, exit code 0, 1 (wrong command line) or 2 (PDF or output error). It compiles the units from `src` through its search path and uses the public API only. `build.ps1` compiles it for Win32, Win64 and Linux64, and does not run it; `tools\json\export-corpus.ps1` runs it over the corpus (see "The JSON export of the corpus"). It has no unit tests; check it by hand: a missing file and a file that needs a password give exit code 2 and no output file, a bad option gives exit code 1, and `pdf2json <file> <output.json> --pages 1-1` gives a valid file that `tools\jsonalidate-json.py` accepts.
+
 `demos\FMX\Pdf4DInvoiceDemoFmx.dproj` is the same demo as an FMX form (a `TPdf4DViewer` of `Pdf4D.FMX` with a `TPdf4DSkiaBackend`); it is compiled from `src` like the VCL demo, is built by `build.ps1` for Win32 and Win64 and is not run by it. Run it with `sk4d.dll` next to the program. The project has the same Per-Monitor v2 setting as the VCL demo (`AppDPIAwarenessMode`, `AppEnableHighDPI` and the default manifest), and the manual check below applies to it too (at 100 % and 150 %).
 
 `demos\Vcl\Pdf4DInvoiceDemo.dproj` is the invoice demo of the README: a form with three fields and a `TPdf4DViewer`, linked to a `TPdf4DDocument` and a `TPdf4DSkiaBackend`, with a manifest for Per-Monitor v2 (`AppDPIAwarenessMode` in the project, which makes msbuild write the manifest). It compiles the units from `src` through its search path, not through the packages, so it needs no installed package. `build.ps1` compiles it for Win32 and Win64 and does not run it. To run it, put `sk4d.dll` of the same platform next to the program (`Redist\win32` or `Redist\win64` of RAD Studio) and start it with a PDF on the command line, for example `tests\corpus\generated\invoices\skia-draw.pdf`.
@@ -265,6 +267,32 @@ Do this too on the first machine with Delphi 12, and write down what differs.
 2. Run the native tests (see "The native tests") on Win32 and Win64, in Release and Debug. `Pdf4D.Render.Native.CompilerCanary.Tests` pins the compiler behaviour that the port relies on (the negated comparison as a boolean value with NaN, single precision rounding); a failure there means that the code of this compiler needs another look before any pixel difference is judged.
 3. Run `TNativeRenderDeterminismTests.TestNativeHashesMatch` on Win64 and compare the hashes with `tests\reference\render\native-hashes.txt`. A difference with Delphi 13 is a difference in the generated code; read it before it is accepted.
 4. Run the 108 tiny-skia images (the seven `Pdf4D.Render.Native.Painter.*.Tests` fixtures) on Win64: they must stay byte-exact.
+
+### Delphi 12: the content model and the JSON export (M4)
+
+Do this too on the first machine with Delphi 12, and write down what differs. Nothing of M4 has been compiled with Delphi 12 (Context4D describes the RTL of Delphi 13 only, so it could not tell which of the APIs below differ); these are owner checks.
+
+1. Build `packages\Pdf4D.Extract.dproj` and `demos\Console\pdf2json.dproj` for Win32 and Win64 without hints or warnings.
+2. `System.JSON.Writers` (`Pdf4D.Extract.Json`): check that `TJsonTextWriter.Create(TTextWriter, Boolean)`, `Formatting := TJsonFormatting.Indented`, `WritePropertyName`, `WriteValue` (string, Int64, Boolean), `WriteRawValue`, `WriteRaw` and `WriteStartObject`/`WriteEndObject`/`WriteStartArray`/`WriteEndArray` exist with these signatures, and that the indented output is the same: four spaces per level, and `"key": value` with one space after the colon. `TestGoldenFiles` compares parsed JSON, so a layout difference shows only in the golden check of the indentation (`TestIndentedOutputHasTheSameContent` and `TestLineBreaksAreLineFeedsOnEveryPlatform`).
+3. `TStreamWriter` (`Pdf4D.Extract.Json`): check `Create(Stream, Encoding, BufferSize)`, `AutoFlush`, `NewLine` and that `Flush` writes the buffer to the stream. The export relies on `NewLine := #10` and on an encoding without a preamble (`TUTF8Encoding.Create(False)`); the first three bytes of every export must not be `EF BB BF`.
+4. `System.NetEncoding` (`TBase64Encoding.Create(0)` and `EncodeBytesToString(const Input: Pointer; Size: Integer)`): the output must have no line breaks, also over 76 characters.
+5. `System.ZLib` (`Pdf4D.Extract.Png`): check `TZCompressionStream.Create(Stream)` (the overload without a compression level) and that the result is a zlib stream with a header (`78 9C`): `TPdfPngEncoder` writes it as the data of an IDAT chunk. `TPdfPngEncoderTests` decodes the result with the test decoder. On Linux64 the SDK needs `libz.so` (see the prerequisites).
+6. Not used by the Extract package, so nothing to check there: `TBufferedFileStream` (the demo writes with a `TFileStream` and the export buffers itself).
+7. Run `Pdf4D.Tests` with the fixtures of `Pdf4D.Extract.*.Tests` and `Pdf4D.Tests.JsonExport.Tests.TJsonExportTests` on Win64 and Win32. The goldens in `tests\golden\json` were recorded on Win64 with Delphi 13; a difference in a number is a difference in `Single` arithmetic and is read before it is accepted.
+8. Run `tools\json\export-corpus.ps1` with the demo that Delphi 12 built (`-ExePath`): it must end with exit code 0.
+
+### The JSON export of the corpus
+
+`tools\json\export-corpus.ps1` exports every file of the test corpus (`tests\corpus\manifest.csv`) and every file of `generated\extract` with the `pdf2json` demo and validates each result with `tools\json\validate-json.py` against `docs\pdf4d-content.schema.json`. Build the demo first (`.\build.ps1 -Platform Win64 -Config Release`); the script uses `demos\Console\Win64\Release\pdf2json.exe` unless `-ExePath` names another. The files get their passwords from the notes of the manifest (`password=<pw>`).
+
+```powershell
+.\tools\json\export-corpus.ps1                 # JSON files in a temporary folder that is removed at the end
+.\tools\json\export-corpus.ps1 -KeepOutput     # keep them
+```
+
+Every file is exported four times, with every option on (quads, graphics, image data, attachment data, XMP) and a text detail of `words`, `lines`, `text` and `none`, because the keys that are required or omitted differ per detail level. The script stops with exit code 1 at the first invalid file, at the first page that has an `error` and at a file that cannot be exported; the five files that the whole-corpus test knows as unloadable (four with public key security and `PDFBOX-6041-example.pdf`) must give exit code 2 of the demo and no output file. On a Win64 Release build of this repository it exports 214 files 836 times in about 3.5 minutes and all results are valid.
+
+`validate-json.py` checks base64 only where the schema has it (the `data` of an attachment and the `base64` of the data of an image), so a custom Info key called `data` is not taken for base64.
 
 ### The design-time package
 
