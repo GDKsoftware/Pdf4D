@@ -16,6 +16,7 @@ uses
   Pdf4D.Extract.Content.Interfaces,
   Pdf4D.Extract.Images.Interfaces,
   Pdf4D.Extract.Json,
+  Pdf4D.Extract.Json.Text,
   Pdf4D.Tests.PdfBuilder;
 
 type

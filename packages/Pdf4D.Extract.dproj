@@ -96,6 +96,7 @@
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Annotations.pas"/>
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.pas"/>
         <DCCReference Include="..\src\Extract\Pdf4D.Extract.Json.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Json.Text.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

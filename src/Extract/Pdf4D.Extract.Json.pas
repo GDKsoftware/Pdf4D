@@ -24,30 +24,6 @@ type
     class function Default: TPdfJsonOptions; static;
   end;
 
-  // The text and the numbers of the JSON file
-  TPdfJsonText = class
-  private
-    const ReplacementChar = #$FFFD;
-    // Above this a value is written as it is: the rounding would overflow
-    const MaxRoundedMagnitude = 1.0E15;
-    const Hundred = 100;
-    const MaxOffsetMinutes = 1439;
-    const MinutesPerHour = 60;
-
-  private
-    class function IsHighSurrogate(const Value: Char): Boolean; static;
-    class function IsLowSurrogate(const Value: Char): Boolean; static;
-    class function HasLoneSurrogate(const Text: string): Boolean; static;
-
-  public
-    // Text in which every lone surrogate is U+FFFD, so that it encodes as UTF-8
-    class function Sanitized(const Text: string): string; static;
-    // The shortest text of the value rounded to 2 decimals, with a point; a value that is not finite gives 0
-    class function Number(const Value: Double): string; static;
-    // yyyy-mm-ddThh:nn:ss with the offset: Z for 0, otherwise +hh:nn or -hh:nn
-    class function IsoDate(const WallClock: TDateTime; const OffsetMinutes: Integer): string; static;
-  end;
-
 {$IFDEF PDF4D_TESTS}
   // For tests only: wraps the reader of an export, so that a test can make a page or its image data fail
   TPdfJsonReaderHook = function(const Reader: IPdfContentReader): IPdfContentReader;
@@ -84,6 +60,7 @@ uses
   Pdf4D.Common.Utf8,
   Pdf4D.Extract.Content,
   Pdf4D.Extract.Images.Interfaces,
+  Pdf4D.Extract.Json.Text,
   Pdf4D.Model.Field;
 
 type
@@ -93,7 +70,11 @@ type
     const ProducerName = 'Pdf4D 1.0.0';
     const NoDataText = 'The image has no data';
     const MismatchText = 'The image data does not match the image placements of the page';
-    const StandardInfoKeys: array[0..7] of string = ('Title', 'Author', 'Subject', 'Keywords', 'Creator', 'Producer', 'CreationDate', 'ModDate');
+    // Every text of the JSON is a constant: the file does not depend on the language of the user interface
+    const PageNotReadableText = 'The page cannot be read: %s';
+    // The keys of the Info dictionary that have a place of their own: the text ones, and the dates that are written as creationDate and modificationDate
+    const TextInfoKeys: array[0..5] of string = ('Title', 'Author', 'Subject', 'Keywords', 'Creator', 'Producer');
+    const DateInfoKeys: array[0..1] of string = ('CreationDate', 'ModDate');
 
   private
     FDocument: IPdfDocument;
@@ -111,7 +92,7 @@ type
     class function LinkKindName(const Kind: TPdfLinkKind): string; static;
     class function ShapeKindName(const Kind: TPdfShapeKind): string; static;
     class function LastPartOf(const FullName: string): string; static;
-    class function IsStandardInfoKey(const Key: string): Boolean; static;
+    class function IsOneOf(const Key: string; const Keys: array of string): Boolean; static;
     class function FailedData(const Count: Integer; const Reason: string): TArray<TPdfImageData>; static;
 
     procedure WriteText(const Name, Value: string);
@@ -168,9 +149,6 @@ type
     procedure Write;
   end;
 
-resourcestring
-  PageNotReadable = 'The page cannot be read: %s';
-
 { TPdfJsonOptions }
 
 class function TPdfJsonOptions.Default: TPdfJsonOptions;
@@ -213,106 +191,6 @@ end;
 class function TPdfJsonExporter.Export(const Document: IPdfDocument): string;
 begin
   Result := Export(Document, TPdfJsonOptions.Default);
-end;
-
-{ TPdfJsonText }
-
-class function TPdfJsonText.IsHighSurrogate(const Value: Char): Boolean;
-begin
-  Result := ((Value >= #$D800) and (Value <= #$DBFF));
-end;
-
-class function TPdfJsonText.IsLowSurrogate(const Value: Char): Boolean;
-begin
-  Result := ((Value >= #$DC00) and (Value <= #$DFFF));
-end;
-
-class function TPdfJsonText.HasLoneSurrogate(const Text: string): Boolean;
-begin
-  var Position := 1;
-  while Position <= Length(Text) do
-  begin
-    const Current = Text[Position];
-    const IsPair = (IsHighSurrogate(Current) and (Position < Length(Text)) and IsLowSurrogate(Text[Position + 1]));
-    if IsPair then
-    begin
-      Inc(Position, 2);
-    end
-    else
-    begin
-      const IsLone = (IsHighSurrogate(Current) or IsLowSurrogate(Current));
-      if IsLone then
-      begin
-        Exit(True);
-      end;
-      Inc(Position);
-    end;
-  end;
-  Result := False;
-end;
-
-class function TPdfJsonText.Sanitized(const Text: string): string;
-begin
-  if not HasLoneSurrogate(Text) then
-  begin
-    Exit(Text);
-  end;
-
-  Result := Text;
-  var Position := 1;
-  while Position <= Length(Result) do
-  begin
-    const Current = Result[Position];
-    const IsPair = (IsHighSurrogate(Current) and (Position < Length(Result)) and IsLowSurrogate(Result[Position + 1]));
-    if IsPair then
-    begin
-      Inc(Position, 2);
-    end
-    else
-    begin
-      const IsLone = (IsHighSurrogate(Current) or IsLowSurrogate(Current));
-      if IsLone then
-      begin
-        Result[Position] := ReplacementChar;
-      end;
-      Inc(Position);
-    end;
-  end;
-end;
-
-class function TPdfJsonText.Number(const Value: Double): string;
-begin
-  const IsUsable = (not (IsNan(Value) or IsInfinite(Value)));
-  if not IsUsable then
-  begin
-    Exit('0');
-  end;
-
-  var Rounded := Value;
-  const CanRound = (Abs(Value) < MaxRoundedMagnitude);
-  if CanRound then
-  begin
-    Rounded := Floor(Value * Hundred + 0.5) / Hundred;
-  end;
-
-  // A value that rounds to zero is written as 0, never as -0
-  if Rounded = 0 then
-  begin
-    Exit('0');
-  end;
-  Result := FloatToStr(Rounded, TFormatSettings.Invariant);
-end;
-
-class function TPdfJsonText.IsoDate(const WallClock: TDateTime; const OffsetMinutes: Integer): string;
-begin
-  const Offset = EnsureRange(OffsetMinutes, -MaxOffsetMinutes, MaxOffsetMinutes);
-  var Suffix: string := 'Z';
-  if Offset <> 0 then
-  begin
-    const Sign = Char(IfThen(Offset < 0, Ord('-'), Ord('+')));
-    Suffix := Format('%s%.2d:%.2d', [Sign, Abs(Offset) div MinutesPerHour, Abs(Offset) mod MinutesPerHour]);
-  end;
-  Result := FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss', WallClock, TFormatSettings.Invariant) + Suffix;
 end;
 
 { TPdfJsonWriter }
@@ -406,12 +284,12 @@ begin
   Result := FullName.Substring(Dot + 1);
 end;
 
-class function TPdfJsonWriter.IsStandardInfoKey(const Key: string): Boolean;
+class function TPdfJsonWriter.IsOneOf(const Key: string; const Keys: array of string): Boolean;
 begin
   Result := False;
-  for var Standard in StandardInfoKeys do
+  for var Candidate in Keys do
   begin
-    if Key = Standard then
+    if Key = Candidate then
     begin
       Exit(True);
     end;
@@ -562,9 +440,7 @@ begin
   FJson.WriteStartObject;
   for var Entry in FReader.Document.Info do
   begin
-    const IsText = ((Entry.Key = 'Title') or (Entry.Key = 'Author') or (Entry.Key = 'Subject') or (Entry.Key = 'Keywords') or
-                    (Entry.Key = 'Creator') or (Entry.Key = 'Producer'));
-    if IsText then
+    if IsOneOf(Entry.Key, TextInfoKeys) then
     begin
       WriteText(Entry.Key.ToLower, Entry.Value);
     end;
@@ -592,7 +468,7 @@ begin
   var HasCustom := False;
   for var Entry in FReader.Document.Info do
   begin
-    if IsStandardInfoKey(Entry.Key) then
+    if IsOneOf(Entry.Key, TextInfoKeys) or IsOneOf(Entry.Key, DateInfoKeys) then
     begin
       Continue;
     end;
@@ -799,7 +675,7 @@ begin
   WriteNumber('width', 0);
   WriteNumber('height', 0);
   WriteInteger('rotation', 0);
-  WriteText('error', Format(PageNotReadable, [Reason]));
+  WriteText('error', Format(PageNotReadableText, [Reason]));
   FJson.WriteEndObject;
 end;
 

@@ -352,6 +352,7 @@ uses
   Pdf4D.Extract.Content.Annotations in '..\src\Extract\Pdf4D.Extract.Content.Annotations.pas',
   Pdf4D.Extract.Content in '..\src\Extract\Pdf4D.Extract.Content.pas',
   Pdf4D.Extract.Json in '..\src\Extract\Pdf4D.Extract.Json.pas',
+  Pdf4D.Extract.Json.Text in '..\src\Extract\Pdf4D.Extract.Json.Text.pas',
   Pdf4D.Extract.PageSpace.Tests in '..\src\Extract\Pdf4D.Extract.PageSpace.Tests.pas',
   Pdf4D.Extract.Images.Tests in '..\src\Extract\Pdf4D.Extract.Images.Tests.pas',
   Pdf4D.Extract.Content.Tests in '..\src\Extract\Pdf4D.Extract.Content.Tests.pas',
