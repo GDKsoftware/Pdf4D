@@ -29,6 +29,7 @@ uses
   Pdf4D.Api.OutlineItem,
   Pdf4D.Api.Page.Interfaces,
   Pdf4D.Api.TextOptions,
+  Pdf4D.Common.Defines,
   Pdf4D.Extract.Content.Annotations,
   Pdf4D.Extract.Content.Text,
   Pdf4D.Extract.GraphicsCollector,
@@ -62,6 +63,7 @@ type
 
     procedure ReadInfo(const Content: TPdfDocumentContent);
     procedure ReadAttachments(const Content: TPdfDocumentContent);
+    function XmpSizeOf: Integer;
     function BuildDocumentContent: TPdfDocumentContent;
     function TextOptionsOf(const PageIndex: Integer): TPdfTextOptions;
     procedure FillText(const Content: TPdfPageContent; const Page: IPdfPage);
@@ -275,6 +277,24 @@ begin
   end;
 end;
 
+// A metadata stream that cannot be read is no XMP: the model opens without it
+function TPdfContentReader.XmpSizeOf: Integer;
+begin
+  try
+    Result := Length(FDocument.XmpMetadata);
+  except
+    on Failure: EPdfException do
+    begin
+      const Log = (FDocument as IPdfDocumentModel).ModelDocument.Context.Log;
+      if Assigned(Log) then
+      begin
+        Log.Warning('The XMP metadata is left out: %s', [Failure.Message]);
+      end;
+      Result := 0;
+    end;
+  end;
+end;
+
 function TPdfContentReader.BuildDocumentContent: TPdfDocumentContent;
 begin
   Result := TPdfDocumentContent.Create;
@@ -283,7 +303,7 @@ begin
     Result.IsEncrypted := FDocument.IsEncrypted;
     Result.Permissions := PermissionsOf(FDocument.Permissions);
     Result.PageCount := FDocument.PageCount;
-    Result.XmpSize := Length(FDocument.XmpMetadata);
+    Result.XmpSize := XmpSizeOf;
     ReadInfo(Result);
     Result.Outline := ReadOutline;
     Result.Fields := FieldsOf(FDocument.Fields);
