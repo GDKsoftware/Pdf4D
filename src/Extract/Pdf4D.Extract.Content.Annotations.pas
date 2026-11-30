@@ -300,7 +300,8 @@ end;
 procedure TPdfWordGrid.CollectIn(const Quad: TPdfCornerQuad; const Hits: TList<Integer>);
 begin
   const Bounds = Quad.Bounds;
-  const IsOutside = ((Bounds.Right < FLeft) or (Bounds.Bottom < FTop) or IsNan(Bounds.Left) or IsNan(Bounds.Top));
+  const HasNonNumberEdge = (IsNan(Bounds.Left) or IsNan(Bounds.Top) or IsNan(Bounds.Right) or IsNan(Bounds.Bottom));
+  const IsOutside = (HasNonNumberEdge or (Bounds.Right < FLeft) or (Bounds.Bottom < FTop));
   if IsOutside then
   begin
     Exit;

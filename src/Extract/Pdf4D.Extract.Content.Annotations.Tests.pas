@@ -83,15 +83,21 @@ type
 
     [Test]
     procedure TestManyLinksOverManyWordsAreFast;
+
+    [Test]
+    procedure TestLinkBoxWithANonFiniteEdgeMatchesNoWord;
   end;
 
 implementation
 
 uses
   System.Diagnostics,
+  System.Math,
+  System.Types,
   Pdf4D.Api.Document,
   Pdf4D.Api.Page.Interfaces,
   Pdf4D.Extract.Content,
+  Pdf4D.Extract.Content.Annotations,
   Pdf4D.Tests.Corpus;
 
 const
@@ -398,6 +404,40 @@ begin
     Assert.IsTrue(Stopwatch.ElapsedMilliseconds < 20000, Format('%d links over %d words took %d ms', [LinkCount, WordsPerLine * LineCount, Stopwatch.ElapsedMilliseconds]));
   finally
     Builder.Free;
+  end;
+end;
+
+procedure TPdfContentAnnotationsTests.TestLinkBoxWithANonFiniteEdgeMatchesNoWord;
+begin
+  const Words: TArray<TRectF> = [TRectF.Create(0, 0, 10, 10), TRectF.Create(20, 20, 30, 30)];
+  const Grid = TPdfWordGrid.Create(Words);
+  const Hits = TList<Integer>.Create;
+  try
+    var Quad: TPdfCornerQuad;
+    Quad.Corners[0] := TPointF.Create(0, 0);
+    Quad.Corners[1] := TPointF.Create(30, 0);
+    Quad.Corners[2] := TPointF.Create(30, 30);
+    Quad.Corners[3] := TPointF.Create(0, 30);
+
+    for var Edge := 0 to 1 do
+    begin
+      Quad.Bounds := TRectF.Create(0, 0, 30, 30);
+      if Edge = 0 then
+      begin
+        Quad.Bounds.Right := NaN;
+      end
+      else
+      begin
+        Quad.Bounds.Bottom := NaN;
+      end;
+
+      Grid.CollectIn(Quad, Hits);
+    end;
+
+    Assert.AreEqual(0, Integer(Hits.Count), 'a quad whose box has a non-finite edge matches no word');
+  finally
+    Hits.Free;
+    Grid.Free;
   end;
 end;
 
