@@ -10,6 +10,7 @@
 # A file that cannot be loaded is an error as well, except the five that the whole-corpus test (TestWholeCorpusExportsWithoutError)
 # knows: four with public key security and PDFBOX-6041-example.pdf.
 #
+# Needs Python 3 with the jsonschema module (pip install jsonschema); -Python names the interpreter.
 # Build the demo first: .\build.ps1 -Platform Win64 -Config Release (the demo is demos\Console\Win64\Release\pdf2json.exe).
 # The JSON files go to a temporary folder that is removed at the end; -KeepOutput keeps it.
 param(
@@ -23,6 +24,9 @@ param(
 
     # The folder for the JSON files; a new temporary folder by default
     [string]$OutputFolder,
+
+    # A run of pdf2json that takes longer is killed and counts as a failure
+    [int]$RunTimeoutSeconds = 300,
 
     [switch]$KeepOutput
 )
@@ -71,16 +75,29 @@ function Get-CorpusFiles([string]$Folder) {
     return $files
 }
 
+# The quoting of CommandLineToArgvW: backslashes before a double quote (or before the closing quote) are doubled
+function ConvertTo-ArgumentText([string]$Argument) {
+    $escaped = $Argument -replace '(\\*)"', '$1$1\"'
+    $escaped = $escaped -replace '(\\+)$', '$1$1'
+    return '"' + $escaped + '"'
+}
+
 function Invoke-Pdf2Json([string[]]$Arguments) {
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = $ExePath
-    $startInfo.Arguments = ($Arguments | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
+    $startInfo.Arguments = ($Arguments | ForEach-Object { ConvertTo-ArgumentText $_ }) -join ' '
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardError = $true
     $startInfo.CreateNoWindow = $true
     $process = [System.Diagnostics.Process]::Start($startInfo)
-    $errorText = $process.StandardError.ReadToEnd()
-    $process.WaitForExit()
+    $errorTask = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit($RunTimeoutSeconds * 1000)) {
+        $process.Kill()
+        $process.WaitForExit()
+        $process.Dispose()
+        return [pscustomobject]@{ ExitCode = -1; ErrorText = "timed out after $RunTimeoutSeconds seconds" }
+    }
+    $errorText = $errorTask.Result
     $exitCode = $process.ExitCode
     $process.Dispose()
     return [pscustomobject]@{ ExitCode = $exitCode; ErrorText = $errorText.Trim() }
@@ -103,8 +120,9 @@ function Export-Pass([string]$Detail, $Files) {
             $count++
         }
         elseif ($run.ExitCode -eq 2 -and $KnownUnloadableFiles -contains $relative) {
-            if (Test-Path -LiteralPath $outputFile) {
-                throw "$relative could not be exported, but pdf2json left $outputFile"
+            $leftOvers = @(Get-ChildItem -LiteralPath $passFolder -Filter ((Split-Path -Leaf $outputFile) + '*'))
+            if ($leftOvers.Count -gt 0) {
+                throw "$relative could not be exported, but pdf2json left $($leftOvers[0].FullName)"
             }
         }
         else {
@@ -131,8 +149,23 @@ function Test-Pass([string]$Detail) {
     return @($report | Where-Object { $_ -match '^valid' }).Count
 }
 
+function Test-PythonSetup {
+    & $Python -c 'import jsonschema' 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Python 3 with the jsonschema module is needed ('$Python' -c 'import jsonschema' failed): install it with pip install jsonschema, or pass -Python"
+    }
+}
+
 if (-not (Test-Path -LiteralPath $ExePath)) {
     throw "pdf2json is not built: $ExePath is missing (run .\build.ps1 -Platform Win64 -Config Release)"
+}
+
+try {
+    Test-PythonSetup
+}
+catch {
+    Write-Host "export-corpus failed: $($_.Exception.Message)"
+    exit 1
 }
 
 $isTemporary = -not $OutputFolder
@@ -140,6 +173,10 @@ if ($isTemporary) {
     $OutputFolder = Join-Path ([IO.Path]::GetTempPath()) ("pdf4d-corpus-json-" + [guid]::NewGuid().ToString('N'))
 }
 New-Item -ItemType Directory -Path $OutputFolder -Force | Out-Null
+if (@(Get-ChildItem -LiteralPath $OutputFolder -Force).Count -gt 0) {
+    Write-Host "export-corpus failed: the output folder $OutputFolder is not empty (stale files would be validated)"
+    exit 1
+}
 
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $exitCode = 1
@@ -148,8 +185,13 @@ try {
     $exported = 0
     $validated = 0
     foreach ($detail in $Passes) {
-        $exported += Export-Pass $detail $files
-        $validated += Test-Pass $detail
+        $passExported = Export-Pass $detail $files
+        $passValidated = Test-Pass $detail
+        if ($passValidated -ne $passExported) {
+            throw "Pass ${detail}: $passExported files exported, but $passValidated reported valid"
+        }
+        $exported += $passExported
+        $validated += $passValidated
         Write-Host "Pass $detail ok ($($stopwatch.Elapsed.TotalSeconds.ToString('0')) s)"
     }
     Write-Host "$($files.Count) files, $exported exports, $validated valid JSON files, $($KnownUnloadableFiles.Count) known unloadable, $($stopwatch.Elapsed.TotalSeconds.ToString('0.0')) s"
