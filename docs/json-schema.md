@@ -17,8 +17,15 @@ Two examples that the script validates are in `tools/json/examples/` (`minimal.j
 - Optional parts are **omitted**, never `null`. A list is omitted when it is empty or when the option that fills it is off. The
   exceptions are named below (`filters`, `segments`, `lines`, `pages`).
 - Numbers for coordinates, sizes and the font size are rounded to 2 decimals. `matrix` and `quads` are rounded the same way.
-- Dates are ISO 8601 with an offset (`2026-03-01T09:30:00+01:00`, or `Z` for UTC), as the file states them.
-- Text is the text the extractor returns; it is not normalised further.
+- Dates are ISO 8601 with an offset (`2026-03-01T09:30:00+01:00`, or `Z` for UTC), as the file states them. A date that the file gives
+  without an offset is written with `Z`: the file does not say that it is UTC, but the format needs an offset. A date that cannot be
+  read is left out.
+- Text is the text the extractor returns, with one change: **every line break in a text value is a line feed (`\n`)**, on every platform.
+  A carriage return, alone or before a line feed, is written as a line feed, so the same file gives the same text on Windows and on
+  Linux. Lone surrogates are replaced by U+FFFD. The line breaks of an indented file are line feeds as well.
+- The file is written one page at a time. When the export fails half-way (a write error, or an error that is not a damaged page), the
+  exception reaches the caller and the stream holds an incomplete document that is not closed, so it does not parse. A page that cannot
+  be read is not such a failure: it gets an entry with an `error` and the export goes on.
 
 ### Coordinates
 
@@ -54,7 +61,7 @@ All keys are always present, so a reader knows which detail level is in the file
 | `includeGraphics` | boolean | the `shapes` list per page |
 | `includeAttachmentData` | boolean | `data` per attachment |
 | `includeXmp` | boolean | `document.xmp` |
-| `startPage`, `endPage` | integer | 1-based inclusive page range as requested; `0` is open ended (first / last page) |
+| `startPage`, `endPage` | integer | 1-based inclusive page range as requested; `0` is open ended (first / last page); a negative value is written as `0` |
 
 ## document
 
@@ -63,8 +70,8 @@ All keys are always present, so a reader knows which detail level is in the file
 | `version` | number | always | PDF version, for example `1.7` |
 | `encrypted` | boolean | always | the file is encrypted |
 | `permissions` | object | always | booleans `print`, `modify`, `extractContent`, `modifyAnnotations`, `fillInForm`, `extractForAccessibility`, `assembleDocument`, `printFaithful`, `ownerPermission`, and the raw permission flags as integer `bits` |
-| `info` | object | when the file has an Info dictionary with content | `title`, `author`, `subject`, `keywords`, `creator`, `producer` (strings, each omitted when absent), `creationDate`, `modificationDate` (dates, omitted when absent) and `custom` (object of string values for every other Info key, omitted when empty) |
-| `xmp` | string | `includeXmp` and the file has XMP | the XMP packet as XML text |
+| `info` | object | when the Info dictionary has content: a string, a date that can be read, or a key of its own | `title`, `author`, `subject`, `keywords`, `creator`, `producer` (strings, each omitted when absent), `creationDate`, `modificationDate` (dates, omitted when absent) and `custom` (object of string values for every other Info key, omitted when empty) |
+| `xmp` | string | `includeXmp` and the file has XMP | the XMP packet as XML text (UTF-8, or UTF-16 with a byte order mark; the mark is not part of the text) |
 | `pageCount` | integer | always | pages in the document, not in the exported range |
 | `outline` | array | when the file has bookmarks | nodes `{title, pageIndex?, children?}` in file order. `pageIndex` (0-based) is omitted for a node without destination or with a broken one. `children` is omitted when empty |
 | `fields` | array | when the file has form fields | the field tree: `{name, fullName, kind, value?, values?, children?}`. `name` is the last part of `fullName`. `kind` is `text`, `checkBox`, `radioButton`, `pushButton`, `comboBox`, `listBox`, `signature` or `nonTerminal`. `value` is omitted when empty. `values` is reserved for multi-valued fields; version 1.0 of the exporter writes `value` only |
@@ -145,10 +152,12 @@ Notes:
 - Images of **hidden optional content** layers (switched off) are listed as well: the list says what the page holds, not what is
   shown.
 - The image list is capped per page by the options of the exporter; placements beyond the cap are dropped.
-- **Image data** only appears with `includeImageData`. `data` appears **only on the first placement of an `objectKey` in the
-  document**, in the order of export; later placements with the same `objectKey` omit `data` (so a consumer finds the data of an image
-  by `objectKey`, on the page where it first appears). An inline image has no `objectKey` and **always carries its own data**. `data` and
-  `dataError` never appear together; when the image has no data and no error (a later placement) both are omitted.
+- **Image data** only appears with `includeImageData`. `data` is written **at most once per `objectKey` in the document**: on the first
+  placement of that `objectKey`, in the order of export, whose data could be read. Later placements with the same `objectKey` omit `data`
+  (so a consumer finds the data of an image by `objectKey`, on the page where it first appears). When the data of a placement cannot be
+  read, that placement has a `dataError` and the next placement of the same `objectKey` tries again and carries the data if it can. An
+  inline image has no `objectKey` and **always carries its own data**. `data` and `dataError` never appear together; when the image has
+  no data and no error (a placement after the data was written) both are omitted.
 - `dataError` is **free text** (taken from the decoder's last error or an exception message). Do not parse it.
 - `data` is `{mimeType, base64, width, height, downscaled, rawFilter?}`:
   `image/jpeg` is the DCT stream as in the file; `image/png` is an encoded PNG (a `/SMask` or `/Mask` becomes the alpha channel);
