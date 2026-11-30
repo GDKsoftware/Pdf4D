@@ -54,6 +54,7 @@ uses
   System.JSON.Types,
   System.JSON.Writers,
   System.Generics.Collections,
+  Pdf4D.Api.Attachment.Interfaces,
   Pdf4D.Api.Page.Interfaces,
   Pdf4D.Common.Defines,
   Pdf4D.Common.Matrix,
@@ -137,9 +138,10 @@ type
     procedure WriteFields;
     procedure WriteFieldNodes(const Nodes: TArray<TPdfFieldNode>);
     procedure WriteAttachments;
-    procedure WriteAttachment(const Info: TPdfAttachmentInfo; const Position: Integer);
+    procedure WriteAttachment(const Info: TPdfAttachmentInfo; const Position: Integer; const Files: TArray<IPdfAttachment>);
     function HasInfo: Boolean;
-    function AttachmentDataOf(const Position: Integer; out Data: TBytes): Boolean;
+    function AttachmentFiles: TArray<IPdfAttachment>;
+    function AttachmentDataOf(const Position: Integer; const Files: TArray<IPdfAttachment>; out Data: TBytes): Boolean;
 
     procedure WritePages;
     procedure WritePageOrError(const PageIndex: Integer);
@@ -672,16 +674,17 @@ begin
     Exit;
   end;
 
+  const Files = AttachmentFiles;
   FJson.WritePropertyName('attachments');
   FJson.WriteStartArray;
   for var Position := 0 to High(Attachments) do
   begin
-    WriteAttachment(Attachments[Position], Position);
+    WriteAttachment(Attachments[Position], Position, Files);
   end;
   FJson.WriteEndArray;
 end;
 
-procedure TPdfJsonWriter.WriteAttachment(const Info: TPdfAttachmentInfo; const Position: Integer);
+procedure TPdfJsonWriter.WriteAttachment(const Info: TPdfAttachmentInfo; const Position: Integer; const Files: TArray<IPdfAttachment>);
 begin
   FJson.WriteStartObject;
   WriteText('fileName', Info.FileName);
@@ -699,7 +702,7 @@ begin
   end;
 
   var Data: TBytes;
-  const HasData = (FOptions.IncludeAttachmentData and AttachmentDataOf(Position, Data));
+  const HasData = (FOptions.IncludeAttachmentData and AttachmentDataOf(Position, Files, Data));
   if HasData then
   begin
     WriteBytes('data', Data);
@@ -707,17 +710,37 @@ begin
   FJson.WriteEndObject;
 end;
 
+// The files of the document, read once for the whole list; empty when the data is not wanted or the list cannot be read
+function TPdfJsonWriter.AttachmentFiles: TArray<IPdfAttachment>;
+begin
+  Result := nil;
+  if not FOptions.IncludeAttachmentData then
+  begin
+    Exit;
+  end;
+
+  try
+    Result := FDocument.Attachments;
+  except
+    on Failure: EPdfException do
+    begin
+      Result := nil;
+    end;
+  end;
+end;
+
 // False for a file whose stream is missing or cannot be decoded; the entry then has no data
-function TPdfJsonWriter.AttachmentDataOf(const Position: Integer; out Data: TBytes): Boolean;
+function TPdfJsonWriter.AttachmentDataOf(const Position: Integer; const Files: TArray<IPdfAttachment>; out Data: TBytes): Boolean;
 begin
   Data := nil;
+  Result := (Position < Length(Files));
+  if not Result then
+  begin
+    Exit;
+  end;
+
   try
-    const Attachments = FDocument.Attachments;
-    Result := (Position < Length(Attachments));
-    if Result then
-    begin
-      Data := Attachments[Position].Data;
-    end;
+    Data := Files[Position].Data;
   except
     on Failure: EPdfException do
     begin
