@@ -33,6 +33,8 @@ type
     // Axis aligned, in page coordinates: Left <= Right and Top <= Bottom
     function BoundsOf(const Quad: TPdfQuad): TRectF; overload;
     function BoundsOf(const Points: array of TPointF): TRectF; overload;
+    // False when an edge of the box is not a finite number. The boxes of the content model are finite: what has a box that is not is left out.
+    class function IsFinite(const Box: TRectF): Boolean; static;
   end;
 
 implementation
@@ -84,6 +86,12 @@ end;
 function TPdfPageSpace.ToPage(const UserPoint: TPointF): TPointF;
 begin
   Result := FPageToShown.TransformPoint(UserPoint.X, UserPoint.Y);
+end;
+
+class function TPdfPageSpace.IsFinite(const Box: TRectF): Boolean;
+begin
+  Result := not (IsNan(Box.Left) or IsNan(Box.Top) or IsNan(Box.Right) or IsNan(Box.Bottom) or IsInfinite(Box.Left) or IsInfinite(Box.Top) or
+    IsInfinite(Box.Right) or IsInfinite(Box.Bottom));
 end;
 
 function TPdfPageSpace.BoundsOf(const Quad: TPdfQuad): TRectF;

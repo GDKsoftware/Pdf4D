@@ -38,7 +38,8 @@ type
     // 1-based and inclusive; 0 is the first and the last page
     StartPage: Integer;
     EndPage: Integer;
-    // The limit of decoded pixels of an image, the most image placements and the most shapes that a page lists
+    // The limit of decoded pixels of an image, the most image placements and the most shapes that a page lists. A value of 0 or less means
+    // the default, so that a record that is filled in field by field lists images and shapes
     MaxImagePixels: Int64;
     MaxImagesPerPage: Integer;
     MaxShapesPerPage: Integer;

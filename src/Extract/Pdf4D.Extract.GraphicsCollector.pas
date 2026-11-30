@@ -82,6 +82,7 @@ type
     FImageCap: TPdfCollectCap;
     FShapeCap: TPdfCollectCap;
     FLogsLimits: Boolean;
+    FHasSkippedShape: Boolean;
     FShapes: TList<TPdfContentShape>;
     // The path under construction, after the CTM. It is kept only when shapes are collected.
     FPath: TList<TPdfPathItem>;
@@ -102,6 +103,7 @@ type
     function DescribeImage(const Image: TPDImage): TPdfImageInfo;
     function TryPlace(var Info: TPdfImageInfo): Boolean;
     procedure WarnAboutLimit(const Cap: TPdfCollectCap; const What: string);
+    procedure SetMaxImagePixels(const Value: Int64);
     function GetMaxImages: Integer;
     procedure SetMaxImages(const Value: Integer);
     function GetMaxShapes: Integer;
@@ -109,6 +111,7 @@ type
     procedure AddPathItem(const Item: TPdfPathItem);
     procedure ResetPath;
     procedure PaintPath(const IsStroked, IsFilled: Boolean);
+    class function IsFiniteShape(const Shape: TPdfContentShape): Boolean; static;
     function TryAddShape(const Shape: TPdfContentShape): Boolean;
     function TryAddSegment(const Item: TPdfPathItem; const IsStroked: Boolean): Boolean;
     function TryAddRectangle(const Item: TPdfPathItem; const IsStroked, IsFilled: Boolean): Boolean;
@@ -163,11 +166,11 @@ type
     property CollectShapes: Boolean read FCollectShapes write FCollectShapes;
     // NoDecode (-1): nothing is decoded; >= 0: the placement with this index is decoded; DecodeAll (-2): all placements are decoded
     property DecodeIndex: Integer read FDecodeIndex write FDecodeIndex;
-    // The limit of decoded pixels, as in TPdfRenderOptions: an image over it is read every Nth pixel
-    property MaxImagePixels: Int64 read FMaxImagePixels write FMaxImagePixels;
-    // The most placements that are listed; the next ones are dropped, with one log line for the page
+    // The limit of decoded pixels, as in TPdfRenderOptions: an image over it is read every Nth pixel; 0 or less is the default
+    property MaxImagePixels: Int64 read FMaxImagePixels write SetMaxImagePixels;
+    // The most placements that are listed; the next ones are dropped, with one log line for the page; 0 or less is the default
     property MaxImages: Integer read GetMaxImages write SetMaxImages;
-    // The most shapes that are listed; the next ones are dropped, with one log line for the page
+    // The most shapes that are listed; the next ones are dropped, with one log line for the page; 0 or less is the default
     property MaxShapes: Integer read GetMaxShapes write SetMaxShapes;
     // False for a walk that repeats an earlier one, so that the log has the limit line of the page once
     property LogsLimits: Boolean read FLogsLimits write FLogsLimits;
@@ -353,9 +356,10 @@ begin
   Result := FImageCap.Limit;
 end;
 
+// A value of 0 or less is the default: a record that was not filled in does not list nothing
 procedure TPdfGraphicsCollector.SetMaxImages(const Value: Integer);
 begin
-  FImageCap.Limit := Value;
+  FImageCap.Limit := IfThen(Value > 0, Value, DefaultMaxImagesPerPage);
 end;
 
 function TPdfGraphicsCollector.GetMaxShapes: Integer;
@@ -365,7 +369,12 @@ end;
 
 procedure TPdfGraphicsCollector.SetMaxShapes(const Value: Integer);
 begin
-  FShapeCap.Limit := Value;
+  FShapeCap.Limit := IfThen(Value > 0, Value, DefaultMaxShapesPerPage);
+end;
+
+procedure TPdfGraphicsCollector.SetMaxImagePixels(const Value: Int64);
+begin
+  FMaxImagePixels := IfThen(Value > 0, Value, DefaultMaxImagePixels);
 end;
 
 // Every kind that is collected has reached its limit: the rest of the page cannot add anything
@@ -617,12 +626,6 @@ begin
   end;
 end;
 
-function IsFiniteBox(const Box: TRectF): Boolean;
-begin
-  Result := not (IsNan(Box.Left) or IsNan(Box.Top) or IsNan(Box.Right) or IsNan(Box.Bottom) or IsInfinite(Box.Left) or IsInfinite(Box.Top) or
-    IsInfinite(Box.Right) or IsInfinite(Box.Bottom));
-end;
-
 // The unit square through the CTM, in page coordinates. False when a corner or the box in page coordinates is not a finite number.
 function TPdfGraphicsCollector.TryPlace(var Info: TPdfImageInfo): Boolean;
 begin
@@ -636,7 +639,7 @@ begin
 
   Info.Matrix := GraphicsState.CurrentTransformationMatrix;
   Info.Box := FSpace.BoundsOf(TPdfQuad.Create(Corner0, Corner1, Corner2, Corner3));
-  Result := IsFiniteBox(Info.Box);
+  Result := TPdfPageSpace.IsFinite(Info.Box);
 end;
 
 procedure TPdfGraphicsCollector.DrawImage(const Image: TPDImage);
@@ -779,8 +782,25 @@ begin
   Result := Min(Width, MaxSingle);
 end;
 
+class function TPdfGraphicsCollector.IsFiniteShape(const Shape: TPdfContentShape): Boolean;
+begin
+  const Ends = TRectF.Create(Shape.From.X, Shape.From.Y, Shape.To_.X, Shape.To_.Y);
+  Result := (TPdfPageSpace.IsFinite(Shape.Box) and TPdfPageSpace.IsFinite(Ends));
+end;
+
+// A shape whose box or end points are not finite numbers is left out, as an image is; the walk goes on
 function TPdfGraphicsCollector.TryAddShape(const Shape: TPdfContentShape): Boolean;
 begin
+  if not IsFiniteShape(Shape) then
+  begin
+    if not FHasSkippedShape then
+    begin
+      LogWarning('A shape is skipped: its place is not a finite number', []);
+      FHasSkippedShape := True;
+    end;
+    Exit(True);
+  end;
+
   Result := FShapeCap.Admits(FShapes.Count);
   if Result then
   begin

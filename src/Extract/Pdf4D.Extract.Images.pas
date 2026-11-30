@@ -15,7 +15,7 @@ type
     // library; anything else raises EArgumentException.
     class function OfPage(const Page: IPdfPage): IPdfPageImages; overload; static;
     // The same under the limits of the caller: the decoded pixels of an image (a larger one is read every Nth pixel) and the placements
-    // that the page lists
+    // that the page lists; a value of 0 or less is the default
     class function OfPage(const Page: IPdfPage; const MaxImagePixels: Int64; const MaxImagesPerPage: Integer): IPdfPageImages; overload; static;
   end;
 
