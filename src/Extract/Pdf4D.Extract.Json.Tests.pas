@@ -41,12 +41,31 @@ type
     property MostLivePages: Integer read FMostLivePages;
   end;
 
-  TPdfJsonFailure = (UnreadablePage, UnreadableImageData, WrongNumberOfImages);
+  // Takes the bytes of a stream until Limit is reached; the write that passes it fails, as a disk that is full does
+  TPdfJsonLimitedStream = class(TStream)
+  private
+    FContent: TBytesStream;
+    FLimit: Int64;
+
+  public
+    constructor Create(const Limit: Int64);
+    destructor Destroy; override;
+
+    function Read(var Buffer; Count: Longint): Longint; override;
+    function Write(const Buffer; Count: Longint): Longint; override;
+    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
+
+    function Text: string;
+  end;
+
+  TPdfJsonFailure = (None, UnreadablePage, UnreadableImageData, WrongNumberOfImages, UnexpectedError);
 
   // Passes everything to the reader of the export, except what the failure names
   TPdfJsonFailingReader = class(TInterfacedObject, IPdfContentReader)
   private
     class var FFailure: TPdfJsonFailure;
+    class var FObservedStream: TStream;
+    class var FSizesAtRead: TArray<Int64>;
 
   private
     FReader: IPdfContentReader;
@@ -55,7 +74,10 @@ type
     constructor Create(const Reader: IPdfContentReader);
 
     class function Wrap(const Reader: IPdfContentReader): IPdfContentReader; static;
+    class procedure Observe(const Stream: TStream); static;
     class property Failure: TPdfJsonFailure read FFailure write FFailure;
+    // The size of the observed stream every time a page was asked for
+    class property SizesAtRead: TArray<Int64> read FSizesAtRead;
 
     function Options: TPdfContentOptions;
     function Document: TPdfDocumentContent;
@@ -188,6 +210,15 @@ type
     procedure TestStreamIsWrittenPerPage;
 
     [Test]
+    procedure TestStreamIsWrittenPerPageAndNotPerToken;
+
+    [Test]
+    procedure TestWriteErrorOfTheStreamReachesTheCaller;
+
+    [Test]
+    procedure TestUnexpectedErrorLeavesAnIncompleteDocument;
+
+    [Test]
     procedure TestIndentedOutputHasTheSameContent;
 
     [Test]
@@ -266,6 +297,45 @@ begin
   Result := FContent.Seek(Offset, Origin);
 end;
 
+{ TPdfJsonLimitedStream }
+
+constructor TPdfJsonLimitedStream.Create(const Limit: Int64);
+begin
+  inherited Create;
+  FContent := TBytesStream.Create;
+  FLimit := Limit;
+end;
+
+destructor TPdfJsonLimitedStream.Destroy;
+begin
+  FContent.Free;
+  inherited;
+end;
+
+function TPdfJsonLimitedStream.Read(var Buffer; Count: Longint): Longint;
+begin
+  Result := FContent.Read(Buffer, Count);
+end;
+
+function TPdfJsonLimitedStream.Write(const Buffer; Count: Longint): Longint;
+begin
+  if FContent.Position + Count > FLimit then
+  begin
+    raise EWriteError.Create('The disk is full');
+  end;
+  Result := FContent.Write(Buffer, Count);
+end;
+
+function TPdfJsonLimitedStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+begin
+  Result := FContent.Seek(Offset, Origin);
+end;
+
+function TPdfJsonLimitedStream.Text: string;
+begin
+  Result := TEncoding.UTF8.GetString(FContent.Bytes, 0, FContent.Size);
+end;
+
 { TPdfJsonFailingReader }
 
 constructor TPdfJsonFailingReader.Create(const Reader: IPdfContentReader);
@@ -277,6 +347,12 @@ end;
 class function TPdfJsonFailingReader.Wrap(const Reader: IPdfContentReader): IPdfContentReader;
 begin
   Result := TPdfJsonFailingReader.Create(Reader);
+end;
+
+class procedure TPdfJsonFailingReader.Observe(const Stream: TStream);
+begin
+  FObservedStream := Stream;
+  FSizesAtRead := nil;
 end;
 
 function TPdfJsonFailingReader.Options: TPdfContentOptions;
@@ -295,6 +371,15 @@ begin
   if IsDamaged then
   begin
     raise EPdfParseException.Create('The annotations of the page are damaged');
+  end;
+  const IsUnexpected = ((FFailure = TPdfJsonFailure.UnexpectedError) and (Index = 2));
+  if IsUnexpected then
+  begin
+    raise EInvalidOperation.Create('An error that is not a Pdf4D one');
+  end;
+  if Assigned(FObservedStream) then
+  begin
+    FSizesAtRead := FSizesAtRead + [FObservedStream.Size];
   end;
   Result := FReader.ReadPage(Index);
 end;
@@ -347,6 +432,8 @@ end;
 procedure TPdfJsonExporterTests.TearDown;
 begin
   TPdfJsonExporter.ReaderHook := nil;
+  TPdfJsonFailingReader.Failure := TPdfJsonFailure.None;
+  TPdfJsonFailingReader.Observe(nil);
   FRoot.Free;
   FRoot := nil;
   FDocument := nil;
@@ -958,6 +1045,78 @@ begin
 
     Assert.IsTrue(Stream.WriteCount >= PageCount, Format('the stream was written %d times for %d pages (%d bytes)', [Stream.WriteCount, PageCount, Stream.Size]));
     Assert.IsTrue(Stream.MostLivePages <= 1, Format('%d page models lived at once', [Stream.MostLivePages]));
+    Assert.AreEqual(0, TPdfPageContent.LiveCount, 'no page model is left');
+  finally
+    Stream.Free;
+  end;
+end;
+
+procedure TPdfJsonExporterTests.TestStreamIsWrittenPerPageAndNotPerToken;
+begin
+  const PageCount = 5;
+  const Stream = TPdfJsonCountingStream.Create;
+  try
+    TPdfJsonFailingReader.Observe(Stream);
+    TPdfJsonExporter.ReaderHook := TPdfJsonFailingReader.Wrap;
+
+    TPdfJsonExporter.Export(PagesDocument(PageCount), Stream, TPdfJsonOptions.Default);
+
+    // One write per page and one for the end; not one per name, colon and value
+    Assert.IsTrue(Stream.WriteCount <= PageCount + 2, Format('%d writes for %d pages (%d bytes)', [Stream.WriteCount, PageCount, Stream.Size]));
+    const Sizes = TPdfJsonFailingReader.SizesAtRead;
+    Assert.AreEqual<Integer>(PageCount, Length(Sizes));
+    for var Position := 1 to High(Sizes) do
+    begin
+      Assert.IsTrue(Sizes[Position] > Sizes[Position - 1], Format('the bytes of page %d had reached the stream when page %d was read', [Position - 1, Position]));
+    end;
+  finally
+    Stream.Free;
+  end;
+end;
+
+procedure TPdfJsonExporterTests.TestWriteErrorOfTheStreamReachesTheCaller;
+begin
+  const Document = PagesDocument(5);
+  const Stream = TPdfJsonLimitedStream.Create(1500);
+  try
+    var Raised: string := '';
+    try
+      TPdfJsonExporter.Export(Document, Stream, TPdfJsonOptions.Default);
+    except
+      on Failure: EWriteError do
+      begin
+        Raised := Failure.Message;
+      end;
+    end;
+
+    Assert.AreEqual('The disk is full', Raised, 'the exception of the stream reaches the caller');
+    Assert.IsNull(TJSONObject.ParseJSONValue(Stream.Text), 'what the stream holds is not a complete document');
+    Assert.AreEqual(0, TPdfPageContent.LiveCount, 'no page model is left');
+  finally
+    Stream.Free;
+  end;
+end;
+
+procedure TPdfJsonExporterTests.TestUnexpectedErrorLeavesAnIncompleteDocument;
+begin
+  TPdfJsonFailingReader.Failure := TPdfJsonFailure.UnexpectedError;
+  TPdfJsonExporter.ReaderHook := TPdfJsonFailingReader.Wrap;
+  const Stream = TBytesStream.Create;
+  try
+    var Raised := False;
+    try
+      TPdfJsonExporter.Export(PagesDocument(5), Stream, TPdfJsonOptions.Default);
+    except
+      on EInvalidOperation do
+      begin
+        Raised := True;
+      end;
+    end;
+
+    Assert.IsTrue(Raised, 'an error that is not a Pdf4D one reaches the caller');
+    const Written = TEncoding.UTF8.GetString(Stream.Bytes, 0, Stream.Size);
+    Assert.IsTrue(Written.Contains('"index":1'), 'the pages before the error are there');
+    Assert.IsNull(TJSONObject.ParseJSONValue(Written), 'the document is not closed, so it does not parse as a complete one');
     Assert.AreEqual(0, TPdfPageContent.LiveCount, 'no page model is left');
   finally
     Stream.Free;

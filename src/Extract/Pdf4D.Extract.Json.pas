@@ -37,7 +37,8 @@ type
 
 {$ENDIF}
     // The pages are written one by one and the stream is flushed after every page. A page that cannot be read gives an entry with an
-    // "error"; the export goes on with the next page.
+    // "error"; the export goes on with the next page. When the export fails in another way, the exception reaches the caller and the
+    // stream holds an incomplete document: it is not closed, so it does not parse.
     class procedure Export(const Document: IPdfDocument; const Stream: TStream; const Options: TPdfJsonOptions); overload; static;
     class function Export(const Document: IPdfDocument; const Options: TPdfJsonOptions): string; overload; static;
     class function Export(const Document: IPdfDocument): string; overload; static;
@@ -64,8 +65,27 @@ uses
   Pdf4D.Model.Field;
 
 type
+  // Between the text writer and the stream of the caller. After Abandon the writes go nowhere: the JSON writer closes the containers that
+  // are open when it is freed, and after a failure that must not give the caller a document that looks complete (or raise a second time).
+  TPdfJsonSinkStream = class(TStream)
+  private
+    FTarget: TStream;
+    FIsAbandoned: Boolean;
+
+  public
+    constructor Create(const Target: TStream);
+
+    procedure Abandon;
+
+    function Read(var Buffer; Count: Longint): Longint; override;
+    function Write(const Buffer; Count: Longint): Longint; override;
+    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
+  end;
+
   TPdfJsonWriter = class
   private
+    // The text writer collects its output up to this size; the stream is written when a page is done
+    const BufferSize = 64 * 1024;
     const SchemaVersion = '1.0';
     const ProducerName = 'Pdf4D 1.0.0';
     const NoDataText = 'The image has no data';
@@ -149,6 +169,38 @@ type
     procedure Write;
   end;
 
+{ TPdfJsonSinkStream }
+
+constructor TPdfJsonSinkStream.Create(const Target: TStream);
+begin
+  inherited Create;
+  FTarget := Target;
+end;
+
+procedure TPdfJsonSinkStream.Abandon;
+begin
+  FIsAbandoned := True;
+end;
+
+function TPdfJsonSinkStream.Read(var Buffer; Count: Longint): Longint;
+begin
+  Result := FTarget.Read(Buffer, Count);
+end;
+
+function TPdfJsonSinkStream.Write(const Buffer; Count: Longint): Longint;
+begin
+  if FIsAbandoned then
+  begin
+    Exit(Count);
+  end;
+  Result := FTarget.Write(Buffer, Count);
+end;
+
+function TPdfJsonSinkStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+begin
+  Result := FTarget.Seek(Offset, Origin);
+end;
+
 { TPdfJsonOptions }
 
 class function TPdfJsonOptions.Default: TPdfJsonOptions;
@@ -169,11 +221,22 @@ begin
     raise EArgumentNilException.Create('Stream');
   end;
 
-  const Writer = TPdfJsonWriter.Create(Document, Stream, Options);
+  const Sink = TPdfJsonSinkStream.Create(Stream);
   try
-    Writer.Write;
+    const Writer = TPdfJsonWriter.Create(Document, Sink, Options);
+    try
+      try
+        Writer.Write;
+      except
+        // What the writer finishes when it is freed must not reach the stream
+        Sink.Abandon;
+        raise;
+      end;
+    finally
+      Writer.Free;
+    end;
   finally
-    Writer.Free;
+    Sink.Free;
   end;
 end;
 
@@ -209,7 +272,9 @@ begin
 {$ENDIF}
   // No byte order mark
   FEncoding := TUTF8Encoding.Create(False);
-  FStreamWriter := TStreamWriter.Create(Stream, FEncoding);
+  FStreamWriter := TStreamWriter.Create(Stream, FEncoding, BufferSize);
+  // The stream is written when the buffer is full and after every page, not after every token
+  FStreamWriter.AutoFlush := False;
   FJson := TJsonTextWriter.Create(FStreamWriter, False);
   if Options.Indented then
   begin

@@ -35,7 +35,7 @@ type
     class function AllOptions: TPdfJsonOptions; static;
     // The JSON of the document, with the options; the document is loaded with Password
     class function Text(const Bytes: TBytes; const Options: TPdfJsonOptions; const Password: string = ''): string; static;
-    // Loads the bytes and writes them with AllOptions to a stream that keeps nothing; for the fuzz
+    // Loads the bytes and writes them with AllOptions; the output must be one valid JSON value, or the probe raises. For the fuzz
     class procedure Probe(const Bytes: TBytes; const Password: string); static;
   end;
 
@@ -63,6 +63,7 @@ implementation
 
 uses
   System.Math,
+  System.JSON,
   Pdf4D.Api.Document,
   Pdf4D.Api.Document.Interfaces,
   Pdf4D.Common.Defines,
@@ -130,11 +131,20 @@ begin
   var LoadOptions := TPdfLoadOptions.Default;
   LoadOptions.Password := Password;
   const Stream = TBytesStream.Create(Bytes);
-  const Sink = TJsonDiscardStream.Create;
+  const Sink = TBytesStream.Create;
   var Document: IPdfDocument := nil;
   try
     Document := TPdfDocument.Load(Stream, LoadOptions);
     TPdfJsonExporter.Export(Document, Sink, AllOptions);
+    const Parsed = TJSONObject.ParseJSONValue(TEncoding.UTF8.GetString(Sink.Bytes, 0, Sink.Size), True, True);
+    try
+      if not (Parsed is TJSONObject) then
+      begin
+        raise EInvalidOperation.Create('The export is not a valid JSON object');
+      end;
+    finally
+      Parsed.Free;
+    end;
   finally
     Document := nil;
     Sink.Free;
