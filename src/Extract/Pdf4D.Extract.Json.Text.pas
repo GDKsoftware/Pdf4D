@@ -8,6 +8,9 @@ unit Pdf4D.Extract.Json.Text;
 
 interface
 
+uses
+  System.SysUtils;
+
 type
   TPdfJsonText = class
   private
@@ -25,6 +28,11 @@ type
   public
     // Text in which every lone surrogate is U+FFFD, so that it encodes as UTF-8
     class function Sanitized(const Text: string): string; static;
+    // The text of a value of the JSON: every line break is a line feed (the platform decides what the model holds, the file does not),
+    // and every lone surrogate is U+FFFD
+    class function Normalized(const Text: string): string; static;
+    // The text of an XMP packet: UTF-8, or UTF-16 with a byte order mark; a byte order mark is not part of the text
+    class function XmpText(const Bytes: TBytes): string; static;
     // The shortest text of the value rounded to 2 decimals, with a point; a value that is not finite gives 0
     class function Number(const Value: Double): string; static;
     // yyyy-mm-ddThh:nn:ss with the offset: Z for 0, otherwise +hh:nn or -hh:nn
@@ -34,8 +42,13 @@ type
 implementation
 
 uses
-  System.SysUtils,
-  System.Math;
+  System.Math,
+  Pdf4D.Common.Utf8;
+
+const
+  Utf8ByteOrderMark: array[0..2] of Byte = ($EF, $BB, $BF);
+  LittleEndianByteOrderMark: array[0..1] of Byte = ($FF, $FE);
+  BigEndianByteOrderMark: array[0..1] of Byte = ($FE, $FF);
 
 { TPdfJsonText }
 
@@ -70,6 +83,34 @@ begin
     end;
     Inc(Position);
   end;
+end;
+
+class function TPdfJsonText.Normalized(const Text: string): string;
+begin
+  Result := Sanitized(Text.Replace(#13#10, #10).Replace(#13, #10));
+end;
+
+class function TPdfJsonText.XmpText(const Bytes: TBytes): string;
+
+  function StartsWith(const Mark: array of Byte): Boolean;
+  begin
+    Result := (Length(Bytes) >= Length(Mark)) and CompareMem(@Bytes[0], @Mark[0], Length(Mark));
+  end;
+
+begin
+  if StartsWith(Utf8ByteOrderMark) then
+  begin
+    Exit(TPdfUtf8.DecodeLenient(Bytes, Length(Utf8ByteOrderMark)));
+  end;
+  if StartsWith(LittleEndianByteOrderMark) then
+  begin
+    Exit(TEncoding.Unicode.GetString(Bytes, Length(LittleEndianByteOrderMark), Length(Bytes) - Length(LittleEndianByteOrderMark)));
+  end;
+  if StartsWith(BigEndianByteOrderMark) then
+  begin
+    Exit(TEncoding.BigEndianUnicode.GetString(Bytes, Length(BigEndianByteOrderMark), Length(Bytes) - Length(BigEndianByteOrderMark)));
+  end;
+  Result := TPdfUtf8.DecodeLenient(Bytes, 0);
 end;
 
 class function TPdfJsonText.Number(const Value: Double): string;

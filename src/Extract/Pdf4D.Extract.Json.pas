@@ -58,7 +58,6 @@ uses
   Pdf4D.Common.Defines,
   Pdf4D.Common.Matrix,
   Pdf4D.Common.Quad,
-  Pdf4D.Common.Utf8,
   Pdf4D.Extract.Content,
   Pdf4D.Extract.Images.Interfaces,
   Pdf4D.Extract.Json.Text,
@@ -86,6 +85,8 @@ type
   private
     // The text writer collects its output up to this size; the stream is written when a page is done
     const BufferSize = 64 * 1024;
+    // The bytes of one piece of base64 text; a multiple of 3, so that the pieces join without padding
+    const Base64ChunkBytes = 3 * 16 * 1024;
     const SchemaVersion = '1.0';
     const ProducerName = 'Pdf4D 1.0.0';
     const NoDataText = 'The image has no data';
@@ -104,7 +105,7 @@ type
     FStreamWriter: TStreamWriter;
     FJson: TJsonTextWriter;
     FBase64: TBase64Encoding;
-    // The keys ("12 0") of the images whose data is written
+    // The keys ("12 0") of the images whose data is written; a key whose data failed is not in it, so that a later placement can carry the data
     FImageKeys: TDictionary<string, Boolean>;
 
     class function TextDetailName(const Detail: TPdfTextDetail): string; static;
@@ -153,14 +154,15 @@ type
     procedure WriteQuads(const Quads: TArray<TPdfQuad>);
     procedure WriteImages(const Page: TPdfPageContent);
     procedure WriteImage(const Info: TPdfImageInfo; const Data: TArray<TPdfImageData>);
-    procedure WriteImageData(const Info: TPdfImageInfo; const Data: TPdfImageData);
+    procedure WriteImageData(const Key: string; const Data: TPdfImageData);
     procedure WriteMatrix(const Matrix: TPdfMatrix);
     procedure WriteLinks(const Page: TPdfPageContent);
     procedure WriteWidgets(const Page: TPdfPageContent);
     procedure WriteShapes(const Page: TPdfPageContent);
-    function ImageDataOf(const PageIndex, Count: Integer): TArray<TPdfImageData>;
+    function ImageDataOf(const Page: TPdfPageContent): TArray<TPdfImageData>;
     function ObjectKeyOf(const Info: TPdfImageInfo): string;
-    function CarriesData(const Info: TPdfImageInfo; const Key: string): Boolean;
+    function NeedsImageData(const Page: TPdfPageContent): Boolean;
+    function IsDataWritten(const Key: string): Boolean;
 
   public
     constructor Create(const Document: IPdfDocument; const Stream: TStream; const Options: TPdfJsonOptions);
@@ -275,6 +277,8 @@ begin
   FStreamWriter := TStreamWriter.Create(Stream, FEncoding, BufferSize);
   // The stream is written when the buffer is full and after every page, not after every token
   FStreamWriter.AutoFlush := False;
+  // The line break of the indented text is a line feed on every platform, as in the text values
+  FStreamWriter.NewLine := #10;
   FJson := TJsonTextWriter.Create(FStreamWriter, False);
   if Options.Indented then
   begin
@@ -374,7 +378,7 @@ end;
 procedure TPdfJsonWriter.WriteText(const Name, Value: string);
 begin
   FJson.WritePropertyName(TPdfJsonText.Sanitized(Name));
-  FJson.WriteValue(TPdfJsonText.Sanitized(Value));
+  FJson.WriteValue(TPdfJsonText.Normalized(Value));
 end;
 
 procedure TPdfJsonWriter.WriteFlag(const Name: string; const Value: Boolean);
@@ -406,8 +410,9 @@ begin
   FJson.WriteStartObject;
   WriteNumber('left', Box.Left);
   WriteNumber('top', Box.Top);
-  WriteNumber('width', Max(Box.Right - Box.Left, 0));
-  WriteNumber('height', Max(Box.Bottom - Box.Top, 0));
+  // In Double: the edges of a hostile box can be a Single apart from the largest value
+  WriteNumber('width', Max(Double(Box.Right) - Double(Box.Left), 0));
+  WriteNumber('height', Max(Double(Box.Bottom) - Double(Box.Top), 0));
   FJson.WriteEndObject;
 end;
 
@@ -420,9 +425,19 @@ begin
   FJson.WriteEndObject;
 end;
 
+// The base64 text is written in pieces: it needs no escaping, so it is never held as a whole
 procedure TPdfJsonWriter.WriteBytes(const Name: string; const Bytes: TBytes);
 begin
-  WriteText(Name, FBase64.EncodeBytesToString(Bytes));
+  FJson.WritePropertyName(Name);
+  FJson.WriteRawValue('"');
+  var Start := 0;
+  while Start < Length(Bytes) do
+  begin
+    const Count = Min(Base64ChunkBytes, Length(Bytes) - Start);
+    FJson.WriteRaw(FBase64.EncodeBytesToString(@Bytes[Start], Count));
+    Inc(Start, Count);
+  end;
+  FJson.WriteRaw('"');
 end;
 
 procedure TPdfJsonWriter.Write;
@@ -450,8 +465,9 @@ begin
   WriteFlag('includeGraphics', Content.IncludeGraphics);
   WriteFlag('includeAttachmentData', FOptions.IncludeAttachmentData);
   WriteFlag('includeXmp', FOptions.IncludeXmp);
-  WriteInteger('startPage', Content.StartPage);
-  WriteInteger('endPage', Content.EndPage);
+  // A page before the first is an open end, as 0 is
+  WriteInteger('startPage', Max(Content.StartPage, 0));
+  WriteInteger('endPage', Max(Content.EndPage, 0));
   FJson.WriteEndObject;
 end;
 
@@ -493,10 +509,18 @@ begin
   FJson.WriteEndObject;
 end;
 
+// True when WriteInfo has something to write: a date that cannot be read is not an entry
 function TPdfJsonWriter.HasInfo: Boolean;
 begin
   const Content = FReader.Document;
-  Result := (Length(Content.Info) > 0) or Content.HasCreationDate or Content.HasModificationDate;
+  Result := Content.HasCreationDate or Content.HasModificationDate;
+  for var Entry in Content.Info do
+  begin
+    if not IsOneOf(Entry.Key, DateInfoKeys) then
+    begin
+      Exit(True);
+    end;
+  end;
 end;
 
 procedure TPdfJsonWriter.WriteInfo;
@@ -562,7 +586,7 @@ begin
   end;
 
   try
-    WriteText('xmp', TPdfUtf8.DecodeLenient(FDocument.XmpMetadata, 0));
+    WriteText('xmp', TPdfJsonText.XmpText(FDocument.XmpMetadata));
   except
     // A metadata stream that cannot be read is left out, like the data of an attachment
     on Failure: EPdfException do
@@ -901,7 +925,7 @@ begin
   end;
 
   // The data of the page is read in one walk and held until the page is written
-  const Data = ImageDataOf(Page.Index, Length(Page.Images));
+  const Data = ImageDataOf(Page);
   FJson.WritePropertyName('images');
   FJson.WriteStartArray;
   for var Info in Page.Images do
@@ -911,16 +935,18 @@ begin
   FJson.WriteEndArray;
 end;
 
-function TPdfJsonWriter.ImageDataOf(const PageIndex, Count: Integer): TArray<TPdfImageData>;
+// Nothing is decoded for a page whose placements have all their data written already
+function TPdfJsonWriter.ImageDataOf(const Page: TPdfPageContent): TArray<TPdfImageData>;
 begin
   Result := nil;
-  if not FOptions.IncludeImageData then
+  if not NeedsImageData(Page) then
   begin
     Exit;
   end;
 
+  const Count = Length(Page.Images);
   try
-    Result := FReader.Images(PageIndex).GetAllData;
+    Result := FReader.Images(Page.Index).GetAllData;
     if Length(Result) <> Count then
     begin
       Result := FailedData(Count, MismatchText);
@@ -933,6 +959,29 @@ begin
   end;
 end;
 
+function TPdfJsonWriter.NeedsImageData(const Page: TPdfPageContent): Boolean;
+begin
+  Result := False;
+  if not FOptions.IncludeImageData then
+  begin
+    Exit;
+  end;
+
+  for var Info in Page.Images do
+  begin
+    if not IsDataWritten(ObjectKeyOf(Info)) then
+    begin
+      Exit(True);
+    end;
+  end;
+end;
+
+// An image without a key (an inline image) has no other placement to share its data with
+function TPdfJsonWriter.IsDataWritten(const Key: string): Boolean;
+begin
+  Result := ((not Key.IsEmpty) and FImageKeys.ContainsKey(Key));
+end;
+
 function TPdfJsonWriter.ObjectKeyOf(const Info: TPdfImageInfo): string;
 begin
   Result := '';
@@ -941,18 +990,6 @@ begin
   begin
     Result := Format('%d %d', [Info.ObjectNumber, Info.Generation]);
   end;
-end;
-
-// Only the first placement of an object carries its data; an image without a key has no other placement to share with
-function TPdfJsonWriter.CarriesData(const Info: TPdfImageInfo; const Key: string): Boolean;
-begin
-  if Key.IsEmpty then
-  begin
-    Exit(True);
-  end;
-
-  Result := (not FImageKeys.ContainsKey(Key));
-  FImageKeys.AddOrSetValue(Key, True);
 end;
 
 procedure TPdfJsonWriter.WriteImage(const Info: TPdfImageInfo; const Data: TArray<TPdfImageData>);
@@ -973,7 +1010,7 @@ begin
   FJson.WriteStartArray;
   for var Filter in Info.Filters do
   begin
-    FJson.WriteValue(TPdfJsonText.Sanitized(Filter));
+    FJson.WriteValue(TPdfJsonText.Normalized(Filter));
   end;
   FJson.WriteEndArray;
   WriteFlag('stencil', Info.IsStencil);
@@ -986,15 +1023,16 @@ begin
     WriteText('objectKey', Key);
   end;
 
-  const HasDataToWrite = (FOptions.IncludeImageData and (Info.Index < Length(Data)));
-  if HasDataToWrite and CarriesData(Info, Key) then
+  // Only the first placement of an object carries its data, once the data is written
+  const CarriesData = (FOptions.IncludeImageData and (Info.Index < Length(Data)) and (not IsDataWritten(Key)));
+  if CarriesData then
   begin
-    WriteImageData(Info, Data[Info.Index]);
+    WriteImageData(Key, Data[Info.Index]);
   end;
   FJson.WriteEndObject;
 end;
 
-procedure TPdfJsonWriter.WriteImageData(const Info: TPdfImageInfo; const Data: TPdfImageData);
+procedure TPdfJsonWriter.WriteImageData(const Key: string; const Data: TPdfImageData);
 begin
   if Data.Format = TPdfImageDataFormat.None then
   begin
@@ -1019,6 +1057,10 @@ begin
     WriteText('rawFilter', Data.RawFilter);
   end;
   FJson.WriteEndObject;
+  if not Key.IsEmpty then
+  begin
+    FImageKeys.AddOrSetValue(Key, True);
+  end;
 end;
 
 procedure TPdfJsonWriter.WriteMatrix(const Matrix: TPdfMatrix);

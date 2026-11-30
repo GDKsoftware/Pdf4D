@@ -25,9 +25,10 @@ type
   private
     FContent: TBytesStream;
     FWriteCount: Integer;
+    FLargestWrite: Integer;
     FMostLivePages: Integer;
 
-    procedure CountWrite;
+    procedure CountWrite(const Count: Integer);
 
   public
     constructor Create;
@@ -37,7 +38,10 @@ type
     function Write(const Buffer; Count: Longint): Longint; override;
     function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
 
+    function Text: string;
+
     property WriteCount: Integer read FWriteCount;
+    property LargestWrite: Integer read FLargestWrite;
     property MostLivePages: Integer read FMostLivePages;
   end;
 
@@ -58,7 +62,7 @@ type
     function Text: string;
   end;
 
-  TPdfJsonFailure = (None, UnreadablePage, UnreadableImageData, WrongNumberOfImages, UnexpectedError);
+  TPdfJsonFailure = (None, UnreadablePage, UnreadableImageData, UnreadableImageDataOfFirstPage, WrongNumberOfImages, UnexpectedError);
 
   // Passes everything to the reader of the export, except what the failure names
   TPdfJsonFailingReader = class(TInterfacedObject, IPdfContentReader)
@@ -66,6 +70,7 @@ type
     class var FFailure: TPdfJsonFailure;
     class var FObservedStream: TStream;
     class var FSizesAtRead: TArray<Int64>;
+    class var FImageWalks: Integer;
 
   private
     FReader: IPdfContentReader;
@@ -75,9 +80,12 @@ type
 
     class function Wrap(const Reader: IPdfContentReader): IPdfContentReader; static;
     class procedure Observe(const Stream: TStream); static;
+    class procedure Reset; static;
     class property Failure: TPdfJsonFailure read FFailure write FFailure;
     // The size of the observed stream every time a page was asked for
     class property SizesAtRead: TArray<Int64> read FSizesAtRead;
+    // How often the images of a page were asked for
+    class property ImageWalks: Integer read FImageWalks;
 
     function Options: TPdfContentOptions;
     function Document: TPdfDocumentContent;
@@ -130,6 +138,15 @@ type
     // One page whose font maps the codes A to E to a lone surrogate, NUL, a tab, a quotation mark and a backslash
     function StrangeTextDocument: IPdfDocument;
     function CorpusDocument(const RelativePath: string): IPdfDocument;
+    // A document whose file has this Info dictionary
+    function InfoDocument(const Info: string): IPdfDocument;
+    // Count pages that each draw the XObject 5 0 R (4 x 4, gray, ASCIIHexDecode) with the matrix 30 10 20 40 50 60; the last page also holds an inline image
+    function ImagePagesDocument(const Count: Integer; const WithInline: Boolean): IPdfDocument;
+    // One page, and a file whose catalog has this XMP stream
+    function XmpDocument(const Xmp: TBytes): IPdfDocument;
+    // One page, and one attached file with this content
+    function AttachmentDocument(const Data: TBytes): IPdfDocument;
+    function XmpOf(const Xmp: TBytes): string;
     function Parsed(const Json: string): TJSONObject;
     function ExportOf(const Document: IPdfDocument; const Options: TPdfJsonOptions): TJSONObject;
     function DocumentOf(const Root: TJSONObject): TJSONObject;
@@ -143,6 +160,9 @@ type
     class function WithoutLoneSurrogates(const Text: string): string; static;
     class function BytesOfOutput(const Document: IPdfDocument; out Bytes: TBytes): Boolean; static;
     procedure CheckPageImagesAreDataFree(const Root: TJSONObject);
+    function ImagesOfPage(const Root: TJSONObject; const Position: Integer): TJSONArray;
+    function ArrayOf(const Parent: TJSONObject; const Name: string): TArray<Double>;
+    function SamplePath(const Name: string): string;
     procedure WriteSample(const Name: string; const Document: IPdfDocument; const Options: TPdfJsonOptions);
 
   public
@@ -234,6 +254,39 @@ type
     procedure TestImageDataThatCannotBeReadGivesDataErrors;
 
     [Test]
+    procedure TestLineBreaksAreLineFeedsOnEveryPlatform;
+
+    [Test]
+    procedure TestImagesKnownFromAnEarlierPageAreNotDecodedAgain;
+
+    [Test]
+    procedure TestInlineImagesAreDecodedOnEveryPage;
+
+    [Test]
+    procedure TestImageDataOfAFailedFirstPlacementIsWrittenWithALaterOne;
+
+    [Test]
+    procedure TestImageValuesAreWritten;
+
+    [Test]
+    procedure TestQuadsAreWrittenInTheOrderOfTheModel;
+
+    [Test]
+    procedure TestNegativePageRangeIsWrittenAsOpen;
+
+    [Test]
+    procedure TestInfoWithoutContentIsLeftOut;
+
+    [Test]
+    procedure TestLoneSurrogatesInTheInfoAreReplaced;
+
+    [Test]
+    procedure TestLargeAttachmentDataIsWrittenInChunks;
+
+    [Test]
+    procedure TestXmpWithAByteOrderMarkIsDecoded;
+
+    [Test]
     procedure TestWriteSamplesForSchemaValidation;
   end;
 
@@ -275,9 +328,10 @@ begin
   inherited;
 end;
 
-procedure TPdfJsonCountingStream.CountWrite;
+procedure TPdfJsonCountingStream.CountWrite(const Count: Integer);
 begin
   Inc(FWriteCount);
+  FLargestWrite := Max(FLargestWrite, Count);
   FMostLivePages := Max(FMostLivePages, TPdfPageContent.LiveCount);
 end;
 
@@ -288,8 +342,13 @@ end;
 
 function TPdfJsonCountingStream.Write(const Buffer; Count: Longint): Longint;
 begin
-  CountWrite;
+  CountWrite(Count);
   Result := FContent.Write(Buffer, Count);
+end;
+
+function TPdfJsonCountingStream.Text: string;
+begin
+  Result := TEncoding.UTF8.GetString(FContent.Bytes, 0, FContent.Size);
 end;
 
 function TPdfJsonCountingStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
@@ -355,6 +414,14 @@ begin
   FSizesAtRead := nil;
 end;
 
+class procedure TPdfJsonFailingReader.Reset;
+begin
+  FFailure := TPdfJsonFailure.None;
+  FObservedStream := nil;
+  FSizesAtRead := nil;
+  FImageWalks := 0;
+end;
+
 function TPdfJsonFailingReader.Options: TPdfContentOptions;
 begin
   Result := FReader.Options;
@@ -391,10 +458,19 @@ end;
 
 function TPdfJsonFailingReader.Images(const PageIndex: Integer): IPdfPageImages;
 begin
-  case FFailure of
-    TPdfJsonFailure.UnreadableImageData : raise EPdfParseException.Create('The images cannot be read');
-    TPdfJsonFailure.WrongNumberOfImages : Result := TPdfJsonShortImages.Create(FReader.Images(PageIndex));
+  Inc(FImageWalks);
+  const MustFail = ((FFailure = TPdfJsonFailure.UnreadableImageData) or ((FFailure = TPdfJsonFailure.UnreadableImageDataOfFirstPage) and (PageIndex = 0)));
+  if MustFail then
+  begin
+    raise EPdfParseException.Create('The images cannot be read');
+  end;
+
+  if FFailure = TPdfJsonFailure.WrongNumberOfImages then
+  begin
+    Result := TPdfJsonShortImages.Create(FReader.Images(PageIndex));
+  end
   else
+  begin
     Result := FReader.Images(PageIndex);
   end;
 end;
@@ -432,8 +508,7 @@ end;
 procedure TPdfJsonExporterTests.TearDown;
 begin
   TPdfJsonExporter.ReaderHook := nil;
-  TPdfJsonFailingReader.Failure := TPdfJsonFailure.None;
-  TPdfJsonFailingReader.Observe(nil);
+  TPdfJsonFailingReader.Reset;
   FRoot.Free;
   FRoot := nil;
   FDocument := nil;
@@ -536,6 +611,105 @@ function TPdfJsonExporterTests.CorpusDocument(const RelativePath: string): IPdfD
 begin
   FDocument := TPdfDocument.Load(TCorpus.PdfPath(RelativePath));
   Result := FDocument;
+end;
+
+function TPdfJsonExporterTests.InfoDocument(const Info: string): IPdfDocument;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.AddObject(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << >> >>');
+    Builder.AddObject(7, Info);
+    Builder.SetRoot(1);
+    Builder.TrailerExtra := '/Info 7 0 R';
+    Result := LoadBuilder(Builder);
+  finally
+    Builder.Free;
+  end;
+end;
+
+function TPdfJsonExporterTests.ImagePagesDocument(const Count: Integer; const WithInline: Boolean): IPdfDocument;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    var Kids := '';
+    for var Index := 0 to Count - 1 do
+    begin
+      const PageNumber = 10 + Index * 2;
+      var Content := 'q 30 10 20 40 50 60 cm /Im1 Do Q';
+      if WithInline and (Index = Count - 1) then
+      begin
+        Content := Content + ' q 20 0 0 20 100 100 cm BI /W 2 /H 2 /CS /G /BPC 8 ID abcd EI Q';
+      end;
+      Kids := Kids + Format('%d 0 R ', [PageNumber]);
+      Builder.AddObject(PageNumber, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 5 0 R >> >> /Contents %d 0 R >>',
+                                           [PageNumber + 1]));
+      Builder.AddStreamObject(PageNumber + 1, '', TEncoding.ASCII.GetBytes(Content));
+    end;
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.AddObject(2, Format('<< /Type /Pages /Kids [%s] /Count %d >>', [Kids, Count]));
+    Builder.AddStreamObject(5, '/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode',
+                            TEncoding.ASCII.GetBytes('000102030405060708090A0B0C0D0E0F>'));
+    Builder.SetRoot(1);
+    Result := LoadBuilder(Builder);
+  finally
+    Builder.Free;
+  end;
+end;
+
+function TPdfJsonExporterTests.XmpDocument(const Xmp: TBytes): IPdfDocument;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.AddObject(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << >> >>');
+    Builder.AddStreamObject(4, '/Type /Metadata /Subtype /XML', Xmp);
+    Builder.SetRoot(1);
+    Result := LoadBuilder(Builder);
+  finally
+    Builder.Free;
+  end;
+end;
+
+function TPdfJsonExporterTests.AttachmentDocument(const Data: TBytes): IPdfDocument;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a.bin) 11 0 R] >> >> >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.AddObject(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << >> >>');
+    Builder.AddObject(11, '<< /Type /Filespec /F (a.bin) /UF (a.bin) /EF << /F 14 0 R >> >>');
+    Builder.AddStreamObject(14, '/Type /EmbeddedFile', Data);
+    Builder.SetRoot(1);
+    Result := LoadBuilder(Builder);
+  finally
+    Builder.Free;
+  end;
+end;
+
+function TPdfJsonExporterTests.XmpOf(const Xmp: TBytes): string;
+begin
+  var Options := TPdfJsonOptions.Default;
+  Options.IncludeXmp := True;
+  Result := StringOf(DocumentOf(ExportOf(XmpDocument(Xmp), Options)), 'xmp');
+end;
+
+function TPdfJsonExporterTests.ImagesOfPage(const Root: TJSONObject; const Position: Integer): TJSONArray;
+begin
+  Result := ImagesOf(PageOf(Root, Position));
+end;
+
+function TPdfJsonExporterTests.ArrayOf(const Parent: TJSONObject; const Name: string): TArray<Double>;
+begin
+  const Items = Parent.GetValue(Name) as TJSONArray;
+  Assert.IsNotNull(Items, Format('"%s" is an array', [Name]));
+  SetLength(Result, Items.Count);
+  for var Position := 0 to Items.Count - 1 do
+  begin
+    Result[Position] := (Items.Items[Position] as TJSONNumber).AsDouble;
+  end;
 end;
 
 function TPdfJsonExporterTests.Parsed(const Json: string): TJSONObject;
@@ -642,11 +816,16 @@ begin
   end;
 end;
 
-procedure TPdfJsonExporterTests.WriteSample(const Name: string; const Document: IPdfDocument; const Options: TPdfJsonOptions);
+function TPdfJsonExporterTests.SamplePath(const Name: string): string;
 begin
   const Folder = TPath.Combine(TPath.GetTempPath, 'pdf4d-json-samples');
   TDirectory.CreateDirectory(Folder);
-  const Stream = TFileStream.Create(TPath.Combine(Folder, Name + '.json'), fmCreate);
+  Result := TPath.Combine(Folder, Name + '.json');
+end;
+
+procedure TPdfJsonExporterTests.WriteSample(const Name: string; const Document: IPdfDocument; const Options: TPdfJsonOptions);
+begin
+  const Stream = TFileStream.Create(SamplePath(Name), fmCreate);
   try
     TPdfJsonExporter.Export(Document, Stream, Options);
   finally
@@ -949,7 +1128,7 @@ begin
   end;
 
   const Written = Parsed(Decoded);
-  Assert.AreEqual(WithoutLoneSurrogates(ModelText), StringOf(PageOf(Written, 0), 'text'), 'the lone surrogate became U+FFFD, the rest is kept');
+  Assert.AreEqual(WithoutLoneSurrogates(ModelText).Replace(sLineBreak, #10), StringOf(PageOf(Written, 0), 'text'), 'the lone surrogate became U+FFFD, the rest is kept');
   const Info = DocumentOf(Written).GetValue('info') as TJSONObject;
   Assert.IsTrue(StringOf(Info, 'title').Contains('"'), 'a quote in the title');
   Assert.IsTrue(StringOf(Info, 'title').Contains(#0), 'a NUL in the title');
@@ -1132,8 +1311,9 @@ begin
 
   const Indented = TPdfJsonExporter.Export(Document, Options);
 
-  Assert.IsTrue(Indented.Contains(sLineBreak), 'the indented text has lines');
-  Assert.IsFalse(Compact.Contains(sLineBreak), 'the compact text has none');
+  Assert.IsTrue(Indented.Contains(#10), 'the indented text has lines');
+  Assert.IsFalse(Indented.Contains(#13), 'a line ends with a line feed on every platform');
+  Assert.IsFalse(Compact.Contains(#10), 'the compact text has none');
   const CompactForm = Parsed(Compact).ToString;
   Assert.AreEqual(CompactForm, Parsed(Indented).ToString, 'the same content');
 end;
@@ -1244,6 +1424,227 @@ begin
   end;
 end;
 
+procedure TPdfJsonExporterTests.TestLineBreaksAreLineFeedsOnEveryPlatform;
+begin
+  const Document = BuiltDocument;
+  var Options := TPdfJsonOptions.Default;
+  Options.Content.TextDetail := TPdfTextDetail.Lines;
+  const Reader = TPdfContent.Open(Document, Options.Content);
+  const Model = Reader.ReadPage(0);
+  var ModelText: string;
+  try
+    ModelText := Model.Text;
+  finally
+    Model.Free;
+  end;
+  Assert.IsTrue(ModelText.Contains(sLineBreak), 'the text of the model has line breaks');
+
+  const Written = PageOf(ExportOf(Document, Options), 0);
+
+  Assert.AreEqual(ModelText.Replace(sLineBreak, #10), StringOf(Written, 'text'), 'the line break is a line feed');
+  for var BlockValue in Written.GetValue('blocks') as TJSONArray do
+  begin
+    const Block = BlockValue as TJSONObject;
+    Assert.IsFalse(StringOf(Block, 'text').Contains(#13), 'no carriage return in a block');
+    for var LineValue in Block.GetValue('lines') as TJSONArray do
+    begin
+      Assert.IsFalse(StringOf(LineValue as TJSONObject, 'text').Contains(#13), 'no carriage return in a line');
+    end;
+  end;
+
+  const Info = DocumentOf(ExportOf(InfoDocument('<< /Title (A\rB\r\nC\nD) >>'), TPdfJsonOptions.Default)).GetValue('info') as TJSONObject;
+  Assert.AreEqual('A'#10'B'#10'C'#10'D', StringOf(Info, 'title'), 'a lone carriage return and a pair become a line feed in every text value');
+end;
+
+procedure TPdfJsonExporterTests.TestImagesKnownFromAnEarlierPageAreNotDecodedAgain;
+begin
+  var Options := TPdfJsonOptions.Default;
+  Options.IncludeImageData := True;
+  TPdfJsonExporter.ReaderHook := TPdfJsonFailingReader.Wrap;
+
+  const Written = ExportOf(ImagePagesDocument(3, False), Options);
+
+  Assert.AreEqual(1, TPdfJsonFailingReader.ImageWalks, 'the data of the image was read for the first page only');
+  Assert.IsTrue(HasMember(ImagesOfPage(Written, 0).Items[0] as TJSONObject, 'data'), 'the first placement has the data');
+  for var Position := 1 to 2 do
+  begin
+    const Image = ImagesOfPage(Written, Position).Items[0] as TJSONObject;
+    Assert.IsFalse(HasMember(Image, 'data') or HasMember(Image, 'dataError'), 'a later placement has none');
+    Assert.AreEqual('5 0', StringOf(Image, 'objectKey'));
+  end;
+end;
+
+procedure TPdfJsonExporterTests.TestInlineImagesAreDecodedOnEveryPage;
+begin
+  var Options := TPdfJsonOptions.Default;
+  Options.IncludeImageData := True;
+  TPdfJsonExporter.ReaderHook := TPdfJsonFailingReader.Wrap;
+
+  const Written = ExportOf(ImagePagesDocument(3, True), Options);
+
+  Assert.AreEqual(2, TPdfJsonFailingReader.ImageWalks, 'the first page and the page with the inline image');
+  const Images = ImagesOfPage(Written, 2);
+  Assert.AreEqual(2, Images.Count);
+  Assert.IsFalse(HasMember(Images.Items[0] as TJSONObject, 'data'), 'the XObject was written on the first page');
+  const Placed = Images.Items[1] as TJSONObject;
+  Assert.AreEqual('true', Placed.GetValue('inline').ToJSON);
+  Assert.IsTrue(HasMember(Placed, 'data'), 'an inline image carries its own data');
+end;
+
+procedure TPdfJsonExporterTests.TestImageDataOfAFailedFirstPlacementIsWrittenWithALaterOne;
+begin
+  var Options := TPdfJsonOptions.Default;
+  Options.IncludeImageData := True;
+  TPdfJsonFailingReader.Failure := TPdfJsonFailure.UnreadableImageDataOfFirstPage;
+  TPdfJsonExporter.ReaderHook := TPdfJsonFailingReader.Wrap;
+
+  const Written = ExportOf(ImagePagesDocument(3, False), Options);
+
+  Assert.IsTrue(HasMember(ImagesOfPage(Written, 0).Items[0] as TJSONObject, 'dataError'), 'the first placement says that its data failed');
+  Assert.IsTrue(HasMember(ImagesOfPage(Written, 1).Items[0] as TJSONObject, 'data'), 'the next placement carries the data that exists');
+  Assert.IsFalse(HasMember(ImagesOfPage(Written, 2).Items[0] as TJSONObject, 'data'), 'and the data is written once');
+  Assert.IsFalse(HasMember(ImagesOfPage(Written, 2).Items[0] as TJSONObject, 'dataError'));
+end;
+
+procedure TPdfJsonExporterTests.TestImageValuesAreWritten;
+begin
+  const Written = ExportOf(ImagePagesDocument(1, False), TPdfJsonOptions.Default);
+
+  const Image = ImagesOfPage(Written, 0).Items[0] as TJSONObject;
+  Assert.AreEqual(0.0, NumberOf(Image, 'index'), Tolerance);
+  const Matrix = ArrayOf(Image, 'matrix');
+  Assert.AreEqual<Integer>(6, Length(Matrix), 'a matrix is 6 numbers');
+  const ExpectedMatrix: TArray<Double> = [30, 10, 20, 40, 50, 60];
+  for var Position := 0 to 5 do
+  begin
+    Assert.AreEqual(ExpectedMatrix[Position], Matrix[Position], Tolerance, Format('element %d of the matrix (a b c d e f)', [Position]));
+  end;
+  const Box = Image.GetValue('box') as TJSONObject;
+  Assert.AreEqual(50.0, NumberOf(Box, 'left'), Tolerance);
+  Assert.AreEqual(90.0, NumberOf(Box, 'top'), Tolerance, 'the top is measured from the upper edge of the page');
+  Assert.AreEqual(50.0, NumberOf(Box, 'width'), Tolerance);
+  Assert.AreEqual(50.0, NumberOf(Box, 'height'), Tolerance);
+  Assert.AreEqual(4.0, NumberOf(Image, 'pixelWidth'), Tolerance);
+  Assert.AreEqual(4.0, NumberOf(Image, 'pixelHeight'), Tolerance);
+  Assert.AreEqual(8.0, NumberOf(Image, 'bitsPerComponent'), Tolerance);
+  Assert.AreEqual(1.0, NumberOf(Image, 'componentCount'), Tolerance);
+  Assert.AreEqual('DeviceGray', StringOf(Image, 'colorSpace'));
+  const Filters = Image.GetValue('filters') as TJSONArray;
+  Assert.AreEqual(1, Filters.Count);
+  Assert.AreEqual('ASCIIHexDecode', Filters.Items[0].Value);
+  Assert.AreEqual('false', Image.GetValue('stencil').ToJSON);
+  Assert.AreEqual('false', Image.GetValue('hasMask').ToJSON);
+  Assert.AreEqual('false', Image.GetValue('inline').ToJSON);
+  Assert.AreEqual('5 0', StringOf(Image, 'objectKey'));
+end;
+
+procedure TPdfJsonExporterTests.TestQuadsAreWrittenInTheOrderOfTheModel;
+begin
+  const Document = BuiltDocument;
+  var Options := TPdfJsonOptions.Default;
+  Options.Content.TextDetail := TPdfTextDetail.Words;
+  Options.Content.IncludeQuads := True;
+  const Reader = TPdfContent.Open(Document, Options.Content);
+  const Model = Reader.ReadPage(0);
+  try
+    const Word = Model.Blocks[0].Lines[0].Segments[0].Words[0];
+    Assert.IsTrue(Length(Word.Quads) > 0, 'the word has a quad');
+    const Written = PageOf(ExportOf(Document, Options), 0);
+    const WrittenBlock = (Written.GetValue('blocks') as TJSONArray).Items[0] as TJSONObject;
+    const WrittenLine = (WrittenBlock.GetValue('lines') as TJSONArray).Items[0] as TJSONObject;
+    const WrittenSegment = (WrittenLine.GetValue('segments') as TJSONArray).Items[0] as TJSONObject;
+    const WrittenWord = (WrittenSegment.GetValue('words') as TJSONArray).Items[0] as TJSONObject;
+    const Quads = WrittenWord.GetValue('quads') as TJSONArray;
+    Assert.AreEqual<Integer>(Length(Word.Quads), Quads.Count);
+
+    const Quad = Word.Quads[0];
+    const Expected: TArray<Single> = [Quad.P1.X, Quad.P1.Y, Quad.P2.X, Quad.P2.Y, Quad.P3.X, Quad.P3.Y, Quad.P4.X, Quad.P4.Y];
+    const Numbers = Quads.Items[0] as TJSONArray;
+    Assert.AreEqual(8, Numbers.Count, 'a quad is 8 numbers');
+    for var Position := 0 to 7 do
+    begin
+      Assert.AreEqual(RoundedToTwoDecimals(Expected[Position]), (Numbers.Items[Position] as TJSONNumber).AsDouble, Tolerance, Format('coordinate %d of the quad', [Position]));
+    end;
+  finally
+    Model.Free;
+  end;
+end;
+
+procedure TPdfJsonExporterTests.TestNegativePageRangeIsWrittenAsOpen;
+begin
+  var Options := TPdfJsonOptions.Default;
+  Options.Content.StartPage := -3;
+  Options.Content.EndPage := -1;
+
+  const Written = ExportOf(BuiltDocument, Options);
+
+  const Echoed = Written.GetValue('options') as TJSONObject;
+  Assert.AreEqual(0.0, NumberOf(Echoed, 'startPage'), Tolerance, 'a negative page is an open end, as 0 is');
+  Assert.AreEqual(0.0, NumberOf(Echoed, 'endPage'), Tolerance);
+  Assert.AreEqual(2, PagesOf(Written).Count, 'the range is the whole document');
+end;
+
+procedure TPdfJsonExporterTests.TestInfoWithoutContentIsLeftOut;
+begin
+  Assert.IsFalse(HasMember(DocumentOf(ExportOf(InfoDocument('<< /CreationDate (no date) >>'), TPdfJsonOptions.Default)), 'info'), 'a date that cannot be read leaves nothing to write');
+  Assert.IsFalse(HasMember(DocumentOf(ExportOf(InfoDocument('<< >>'), TPdfJsonOptions.Default)), 'info'), 'an empty Info dictionary');
+  Assert.IsTrue(HasMember(DocumentOf(ExportOf(InfoDocument('<< /Producer (Pdf4D) /CreationDate (no date) >>'), TPdfJsonOptions.Default)), 'info'), 'a text is content');
+  Assert.IsTrue(HasMember(DocumentOf(ExportOf(InfoDocument('<< /Custom (Yes) >>'), TPdfJsonOptions.Default)), 'info'), 'a key of its own is content');
+end;
+
+procedure TPdfJsonExporterTests.TestLoneSurrogatesInTheInfoAreReplaced;
+begin
+  var Bytes: TBytes;
+  const Document = InfoDocument('<< /Title <FEFF0041D800> /Author <FEFFDC00> /Subject <FEFFD83DDE00> >>');
+  Assert.IsTrue(BytesOfOutput(Document, Bytes));
+
+  var Decoded: string;
+  Assert.IsTrue(TPdfUtf8.TryDecodeStrict(Bytes, Decoded), 'the output is valid UTF-8');
+  const Info = DocumentOf(Parsed(Decoded)).GetValue('info') as TJSONObject;
+  Assert.AreEqual('A' + #$FFFD, StringOf(Info, 'title'));
+  Assert.AreEqual(#$FFFD, StringOf(Info, 'author'));
+  Assert.AreEqual(#$D83D + #$DE00, StringOf(Info, 'subject'), 'a pair is kept');
+end;
+
+procedure TPdfJsonExporterTests.TestLargeAttachmentDataIsWrittenInChunks;
+begin
+  const Size = 1000003;
+  var Data: TBytes;
+  SetLength(Data, Size);
+  for var Position := 0 to Size - 1 do
+  begin
+    Data[Position] := Byte(Position * 7 + Position div 251);
+  end;
+  var Options := TPdfJsonOptions.Default;
+  Options.IncludeAttachmentData := True;
+  const Stream = TPdfJsonCountingStream.Create;
+  try
+    TPdfJsonExporter.Export(AttachmentDocument(Data), Stream, Options);
+
+    Assert.IsTrue(Stream.LargestWrite <= 100 * 1024, Format('the stream was written %d bytes at once', [Stream.LargestWrite]));
+    const Written = Parsed(Stream.Text);
+    const Attachment = ((DocumentOf(Written).GetValue('attachments') as TJSONArray).Items[0]) as TJSONObject;
+    const Decoded = TNetEncoding.Base64.DecodeStringToBytes(StringOf(Attachment, 'data'));
+    Assert.AreEqual<Integer>(Size, Length(Decoded));
+    Assert.IsTrue(CompareMem(@Data[0], @Decoded[0], Size), 'the data is as it was');
+  finally
+    Stream.Free;
+  end;
+
+  const Empty = ((DocumentOf(ExportOf(AttachmentDocument(nil), Options)).GetValue('attachments') as TJSONArray).Items[0]) as TJSONObject;
+  Assert.AreEqual('', StringOf(Empty, 'data'), 'a file without content has an empty string as data');
+end;
+
+procedure TPdfJsonExporterTests.TestXmpWithAByteOrderMarkIsDecoded;
+begin
+  const Packet = '<x:xmpmeta>' + #$00E9 + #$20AC + '</x:xmpmeta>';
+
+  Assert.AreEqual(Packet, XmpOf(TEncoding.UTF8.GetBytes(Packet)), 'UTF-8');
+  Assert.AreEqual(Packet, XmpOf(TEncoding.UTF8.GetPreamble + TEncoding.UTF8.GetBytes(Packet)), 'UTF-8 with a byte order mark');
+  Assert.AreEqual(Packet, XmpOf(TEncoding.Unicode.GetPreamble + TEncoding.Unicode.GetBytes(Packet)), 'UTF-16 little endian');
+  Assert.AreEqual(Packet, XmpOf(TEncoding.BigEndianUnicode.GetPreamble + TEncoding.BigEndianUnicode.GetBytes(Packet)), 'UTF-16 big endian');
+end;
+
 procedure TPdfJsonExporterTests.TestWriteSamplesForSchemaValidation;
 begin
   var Full := TPdfJsonOptions.Default;
@@ -1263,7 +1664,7 @@ begin
   WriteSample('embedded-zip', CorpusDocument(AttachmentFile), Full);
   Full.Indented := True;
   WriteSample('built-indented', BuiltDocument, Full);
-  Assert.IsTrue(TFile.Exists(TPath.Combine(TPath.GetTempPath, 'pdf4d-json-samples\built.json')));
+  Assert.IsTrue(TFile.Exists(SamplePath('built')));
 end;
 
 end.
