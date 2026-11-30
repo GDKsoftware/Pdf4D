@@ -283,7 +283,7 @@ Do this too on the first machine with Delphi 12, and write down what differs. No
 
 ### The JSON export of the corpus
 
-`tools\json\export-corpus.ps1` exports every file of the test corpus (`tests\corpus\manifest.csv`) and every file of `generated\extract` with the `pdf2json` demo and validates each result with `tools\json\validate-json.py` against `docs\pdf4d-content.schema.json`. Build the demo first (`.\build.ps1 -Platform Win64 -Config Release`); the script uses `demos\Console\Win64\Release\pdf2json.exe` unless `-ExePath` names another. The files get their passwords from the notes of the manifest (`password=<pw>`).
+`tools\json\export-corpus.ps1` exports every file of the test corpus (`tests\corpus\manifest.csv`) and every file of `generated\extract` with the `pdf2json` demo and validates each result with `tools\json\validate-json.py` against `docs\pdf4d-content.schema.json`. It needs Python 3 with the jsonschema module (`pip install jsonschema`; `-Python` names another interpreter) and stops at once with a message when that is missing. The output folder must be empty (`-OutputFolder`), and a run of the demo that takes longer than `-RunTimeoutSeconds` (300) is killed and fails. Build the demo first (`.\build.ps1 -Platform Win64 -Config Release`); the script uses `demos\Console\Win64\Release\pdf2json.exe` unless `-ExePath` names another. The files get their passwords from the notes of the manifest (`password=<pw>`).
 
 ```powershell
 .\tools\json\export-corpus.ps1                 # JSON files in a temporary folder that is removed at the end
