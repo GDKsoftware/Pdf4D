@@ -297,6 +297,7 @@
         "width": { "type": "number", "minimum": 0 },
         "height": { "type": "number", "minimum": 0 },
         "rotation": { "enum": [0, 90, 180, 270] },
+        "error": { "type": "string" },
         "text": { "type": "string" },
         "fonts": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/font" } },
         "blocks": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/block" } },

@@ -78,6 +78,7 @@ All keys are always present, so a reader knows which detail level is in the file
 | `label` | string | when the document has page labels | the page label |
 | `width`, `height` | number | always | size of the shown page in points (CropBox after `/Rotate`) |
 | `rotation` | integer | always | `/Rotate`: 0, 90, 180 or 270 |
+| `error` | string | when the page could not be read | why the page is empty, see below |
 | `text` | string | `textDetail` is not `none` | the plain text of the page, equal to `ExtractText` with sorting by position |
 | `fonts` | array | `includeFonts` and the page has text | the fonts of the page, see below |
 | `blocks` | array | `textDetail` is `lines` or `words` and the page has text | the layout of the text, see below |
@@ -85,6 +86,11 @@ All keys are always present, so a reader knows which detail level is in the file
 | `links` | array | the page has links | the link annotations |
 | `widgets` | array | the page has form field widgets | the widgets |
 | `shapes` | array | `includeGraphics` and the page has lines or rectangles | the shapes |
+
+### Pages that cannot be read
+
+A page of a damaged file can fail while it is read. The export does not stop: the page gets an entry with `index`, `error` (free text,
+do not parse it) and `width`, `height` and `rotation` set to `0`, and no other field. The pages after it are exported as usual.
 
 ### fonts
 
