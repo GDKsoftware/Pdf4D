@@ -44,20 +44,28 @@ def parse_strictly(data):
     return json.loads(data.decode("utf-8"), parse_constant=reject_constant, object_pairs_hook=reject_duplicate_keys)
 
 
-def base64_errors(value, path):
-    """The 2020-12 contentEncoding keyword is an annotation only, so base64 strings are checked here."""
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if key in ("base64", "data") and isinstance(item, str):
-                try:
-                    base64.b64decode(item, validate=True)
-                except (binascii.Error, ValueError) as error:
-                    yield f"{path}.{key}: not base64: {error}"
-            else:
-                yield from base64_errors(item, f"{path}.{key}")
-    elif isinstance(value, list):
-        for index, item in enumerate(value):
-            yield from base64_errors(item, f"{path}[{index}]")
+def check_base64(value, path):
+    try:
+        base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError) as error:
+        yield f"{path}: not base64: {error}"
+
+
+def base64_errors(instance):
+    """The 2020-12 contentEncoding keyword is an annotation only, so base64 strings are checked here.
+
+    Only the places that the schema names are checked: the data of an attachment and the base64 of the data of an image.
+    A string under another key (a custom key of the Info dictionary may be called "data") is not base64.
+    """
+    document = instance.get("document", {})
+    for position, attachment in enumerate(document.get("attachments", [])):
+        if isinstance(attachment.get("data"), str):
+            yield from check_base64(attachment["data"], f"$.document.attachments[{position}].data")
+    for page_position, page in enumerate(instance.get("pages", [])):
+        for image_position, image in enumerate(page.get("images", [])):
+            image_data = image.get("data")
+            if isinstance(image_data, dict) and isinstance(image_data.get("base64"), str):
+                yield from check_base64(image_data["base64"], f"$.pages[{page_position}].images[{image_position}].data.base64")
 
 
 def collect_files(target):
@@ -105,7 +113,7 @@ def main(argv):
         if error is not None:
             print(f"INVALID {file}: {json_path(error)}: {error.message}")
             return 1
-        base64_error = next(base64_errors(instance, "$"), None)
+        base64_error = next(base64_errors(instance), None)
         if base64_error is not None:
             print(f"INVALID {file}: {base64_error}")
             return 1
