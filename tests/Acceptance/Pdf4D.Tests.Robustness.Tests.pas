@@ -19,8 +19,11 @@ type
   strict private
     class function GlyphTableMutation(const Font: TBytes; const Offset, Size, Index: Integer): TBytes; static;
     class procedure AssertProbeResultWhenLoadRaises(const FailureClass: ExceptClass; const IsAccepted: Boolean); static;
-    class function TimedJsonExport(const Bytes: TBytes; const Options: TPdfJsonOptions; const LimitInMilliseconds: Integer): TJSONObject; static;
+    class function TimedJsonExport(const Bytes: TBytes; const Options: TPdfJsonOptions; const LimitInMilliseconds: Integer;
+                                   const MaxDecodedStreamSize: Int64 = 0): TJSONObject; static;
     class function FirstPageOf(const Root: TJSONObject): TJSONObject; static;
+    class function DocumentOf(const Root: TJSONObject): TJSONObject; static;
+    class procedure AssertEveryPageKeepsItsText(const Root: TJSONObject; const LastIntactPage: Integer); static;
     class procedure RunMutatedInput(const Campaign: TFuzzCampaign; const What: string; const Source: TBytes; const Work: TFuzzWork;
                                     const Seed: Integer); static;
 
@@ -65,6 +68,22 @@ type
     // A page with more rectangles than the shape cap: the shapes stop at the cap, in time
     [Test]
     procedure TestJsonExportOfAPageAtTheShapeCapEndsInTime;
+    // 30 000 embedded files with their data: the list of files is read once, so the export ends in time
+    [Test]
+    procedure TestJsonExportOfManyAttachmentsWithDataEndsInTime;
+    // A /Metadata stream with a filter that does not exist: the model opens, the XMP is left out, and the export goes on with the XMP option on and off
+    [Test]
+    [TestCase('XmpOn', 'True')]
+    [TestCase('XmpOff', 'False')]
+    procedure TestDamagedXmpDoesNotFailTheExport(const IncludeXmp: Boolean);
+    [Test]
+    procedure TestDamagedXmpOpensTheModelWithoutXmp;
+    // A field with a kid that cannot be read: no page loses its text
+    [Test]
+    procedure TestDamagedWidgetKidDoesNotFailAnyPage;
+    // A widget without /P and a damaged /Annots on a later page: the earlier page keeps its text and its widget
+    [Test]
+    procedure TestDamagedAnnotationsOnALaterPageDoNotFailTheEarlierPage;
   end;
 
 implementation
@@ -74,6 +93,11 @@ uses
   System.Diagnostics,
   System.Types,
   System.UITypes,
+  System.Classes,
+  Pdf4D.Api.Document,
+  Pdf4D.Api.Document.Interfaces,
+  Pdf4D.Extract.Content,
+  Pdf4D.Extract.Content.Interfaces,
   System.Generics.Collections,
   Pdf4D.Common.Defines,
   Pdf4D.Model.Rectangle,
@@ -117,6 +141,10 @@ const
   HostileWordsPerLine = 50;
   ShapeCap = 1000;
   RectanglesOverTheCap = 1200;
+  HostileAttachmentCount = 30000;
+  AttachmentLimitInMilliseconds = 10000;
+  // Below the size of the filler of the object stream of the damaged forms, so that reading an object of it raises
+  DamagedFormStreamLimit = 4096;
 
 { TRobustnessTests }
 
@@ -281,15 +309,29 @@ begin
   end;
 end;
 
-class function TRobustnessTests.TimedJsonExport(const Bytes: TBytes; const Options: TPdfJsonOptions; const LimitInMilliseconds: Integer): TJSONObject;
+class function TRobustnessTests.TimedJsonExport(const Bytes: TBytes; const Options: TPdfJsonOptions; const LimitInMilliseconds: Integer;
+                                                const MaxDecodedStreamSize: Int64): TJSONObject;
 begin
   const Watch = TStopwatch.StartNew;
-  const Text = TJsonExportRun.Text(Bytes, Options);
+  var Text: string;
+  if MaxDecodedStreamSize > 0 then
+  begin
+    Text := TJsonExportRun.Text(Bytes, Options, MaxDecodedStreamSize);
+  end
+  else
+  begin
+    Text := TJsonExportRun.Text(Bytes, Options);
+  end;
   Assert.IsTrue(Watch.ElapsedMilliseconds < LimitInMilliseconds, Format('The export took %d ms', [Watch.ElapsedMilliseconds]));
 
   const Parsed = TJSONObject.ParseJSONValue(Text, True, True);
   Assert.IsTrue(Parsed is TJSONObject, 'The export is a JSON object');
   Result := TJSONObject(Parsed);
+end;
+
+class function TRobustnessTests.DocumentOf(const Root: TJSONObject): TJSONObject;
+begin
+  Result := Root.GetValue('document') as TJSONObject;
 end;
 
 class function TRobustnessTests.FirstPageOf(const Root: TJSONObject): TJSONObject;
@@ -327,6 +369,80 @@ begin
   try
     const Shapes = FirstPageOf(Root).GetValue('shapes') as TJSONArray;
     Assert.AreEqual(ShapeCap, Shapes.Count, 'The shapes stop at the cap');
+  finally
+    Root.Free;
+  end;
+end;
+
+procedure TRobustnessTests.TestJsonExportOfManyAttachmentsWithDataEndsInTime;
+begin
+  const Root = TimedJsonExport(TJsonDocuments.Attachments(HostileAttachmentCount), TJsonExportRun.AllOptions, AttachmentLimitInMilliseconds);
+  try
+    const Attachments = DocumentOf(Root).GetValue('attachments') as TJSONArray;
+    Assert.AreEqual(HostileAttachmentCount, Attachments.Count, 'Every attachment is listed');
+  finally
+    Root.Free;
+  end;
+end;
+
+procedure TRobustnessTests.TestDamagedXmpDoesNotFailTheExport(const IncludeXmp: Boolean);
+begin
+  var Options := TJsonExportRun.AllOptions;
+  Options.IncludeXmp := IncludeXmp;
+  const Root = TimedJsonExport(TJsonDocuments.DamagedXmp, Options, HostileLimitInMilliseconds);
+  try
+    Assert.IsNull(DocumentOf(Root).GetValue('xmp'), 'The XMP that cannot be read is left out');
+    Assert.IsNotNull(FirstPageOf(Root).GetValue('text'), 'The page is written');
+  finally
+    Root.Free;
+  end;
+end;
+
+procedure TRobustnessTests.TestDamagedXmpOpensTheModelWithoutXmp;
+begin
+  const Stream = TBytesStream.Create(TJsonDocuments.DamagedXmp);
+  var Document: IPdfDocument := nil;
+  try
+    Document := TPdfDocument.Load(Stream, TPdfLoadOptions.Default);
+    const Reader = TPdfContent.Open(Document, TPdfContentOptions.Default);
+    Assert.AreEqual(0, Reader.Document.XmpSize);
+    Assert.AreEqual(1, Reader.Document.PageCount);
+  finally
+    Document := nil;
+    Stream.Free;
+  end;
+end;
+
+class procedure TRobustnessTests.AssertEveryPageKeepsItsText(const Root: TJSONObject; const LastIntactPage: Integer);
+begin
+  const Pages = Root.GetValue('pages') as TJSONArray;
+  for var Index := 0 to LastIntactPage do
+  begin
+    const Page = Pages.Items[Index] as TJSONObject;
+    Assert.IsNull(Page.GetValue('error'), Format('Page %d has no error', [Index]));
+    Assert.IsTrue(Page.GetValue<string>('text').Contains('First'), Format('Page %d keeps its text', [Index]));
+  end;
+end;
+
+procedure TRobustnessTests.TestDamagedWidgetKidDoesNotFailAnyPage;
+begin
+  const Root = TimedJsonExport(TJsonDocuments.FormWithDamagedKid, TJsonExportRun.AllOptions, HostileLimitInMilliseconds, DamagedFormStreamLimit);
+  try
+    AssertEveryPageKeepsItsText(Root, 1);
+  finally
+    Root.Free;
+  end;
+end;
+
+procedure TRobustnessTests.TestDamagedAnnotationsOnALaterPageDoNotFailTheEarlierPage;
+begin
+  const Root = TimedJsonExport(TJsonDocuments.FormWithDamagedAnnotationsOnALaterPage, TJsonExportRun.AllOptions, HostileLimitInMilliseconds,
+                                    DamagedFormStreamLimit);
+  try
+    AssertEveryPageKeepsItsText(Root, 0);
+    const Widgets = FirstPageOf(Root).GetValue('widgets') as TJSONArray;
+    Assert.IsNotNull(Widgets, 'The widget of the first page is listed');
+    Assert.AreEqual(1, Widgets.Count);
   finally
     Root.Free;
   end;

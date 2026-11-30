@@ -96,6 +96,14 @@ type
 
     [Test]
     procedure TestHugeLineWidthStaysFinite;
+
+    // A shape whose place is not a finite number is left out, and the shapes after it are listed
+    [Test]
+    procedure TestShapeWithANonFiniteBoxIsLeftOut;
+
+    // A record that is not filled in (limits of 0) gives the defaults, not an empty list
+    [Test]
+    procedure TestLimitsOfZeroMeanTheDefaults;
   end;
 
 implementation
@@ -104,6 +112,7 @@ uses
   Pdf4D.Api.Document,
   Pdf4D.Extract.Content,
   Pdf4D.Extract.Images.Interfaces,
+  Pdf4D.Extract.PageSpace,
   Pdf4D.Tests.Corpus;
 
 procedure TPdfShapesTests.Setup;
@@ -383,6 +392,33 @@ begin
   begin
     Assert.IsFalse(Shape.LineWidth.IsInfinity or Shape.LineWidth.IsNan, 'the line width is a finite number');
   end;
+end;
+
+procedure TPdfShapesTests.TestShapeWithANonFiniteBoxIsLeftOut;
+begin
+  const Huge = '100000000000000000000 0 0 100000000000000000000 0 0 cm';
+  const Shapes = ShapesOfContent(Format('q %s %s 0 0 10 10 re f Q 20 20 30 30 re f', [Huge, Huge]));
+
+  Assert.IsTrue(Length(Shapes) >= 1, 'The rectangle after the huge one is listed');
+  for var Shape in Shapes do
+  begin
+    Assert.IsTrue(TPdfPageSpace.IsFinite(Shape.Box), 'The box of a shape is finite');
+  end;
+  Assert.AreEqual(20.0, Double(Shapes[High(Shapes)].Box.Left), Tolerance, 'The last shape is the rectangle after Q');
+end;
+
+procedure TPdfShapesTests.TestLimitsOfZeroMeanTheDefaults;
+begin
+  var Options := Default(TPdfContentOptions);
+  Options.IncludeImages := True;
+  Options.IncludeGraphics := True;
+
+  const Shapes = ReadPage(ShapesFile, 4, Options);
+  Assert.AreEqual(DefaultMaxShapesPerPage, Integer(Length(Shapes.Shapes)), 'MaxShapesPerPage of 0 is the default');
+
+  const Images = ReadPage(ImagesFile, 0, Options);
+  Assert.AreEqual(7, Integer(Length(Images.Images)), 'MaxImagesPerPage of 0 is the default');
+  Assert.IsFalse(FReader.Images(0).GetData(0).Downscaled, 'MaxImagePixels of 0 is the default');
 end;
 
 end.

@@ -7,6 +7,8 @@ interface
 uses
   DUnitX.TestFramework,
   Pdf4D.Api.TextLayout.Interfaces,
+  Pdf4D.Api.TextOptions,
+  Pdf4D.Api.Document.Interfaces,
   Pdf4D.Extract.Content.Interfaces;
 
 type
@@ -18,9 +20,10 @@ type
 
   strict private
     class procedure CheckPage(const RelativePath: string; const Layout: IPdfTextLayout; const Page: TPdfPageContent); static;
+    class function PageTextOptions(const Options: TPdfContentOptions; const PageIndex: Integer): TPdfTextOptions; static;
 
   public
-    // The words, segments and lines of the model are those of IPdfPage.TextLayout, on every page that has a layout
+    // The words, segments and lines of the model are those of IPdfPage.TextLayout, on every page that has a layout, and the text of a page is what ExtractText gives for that page
     [Test]
     [TestCaseProvider('Pdf4DCorpus')]
     procedure TestModelTextEqualsTextLayoutOverCorpus(const RelativePath: string);
@@ -32,12 +35,22 @@ uses
   System.SysUtils,
   System.Math,
   Pdf4D.Api.Document,
-  Pdf4D.Api.Document.Interfaces,
   Pdf4D.Common.Defines,
   Pdf4D.Extract.Content,
   Pdf4D.Tests.Corpus;
 
 { TContentModelTests }
+
+// The options that give the text of one page, sorted by position, as ExtractText of the whole document would
+class function TContentModelTests.PageTextOptions(const Options: TPdfContentOptions; const PageIndex: Integer): TPdfTextOptions;
+begin
+  Result := Options.TextOptions;
+  Result.SortByPosition := True;
+  Result.StartPage := PageIndex + 1;
+  Result.EndPage := PageIndex + 1;
+  Result.StartBookmark := nil;
+  Result.EndBookmark := nil;
+end;
 
 class procedure TContentModelTests.CheckPage(const RelativePath: string; const Layout: IPdfTextLayout; const Page: TPdfPageContent);
 begin
@@ -110,6 +123,7 @@ begin
     const Page = Reader.ReadPage(Index);
     try
       CheckPage(RelativePath, Layout, Page);
+      Assert.AreEqual(Document.ExtractText(PageTextOptions(Reader.Options, Index)), Page.Text, Format('%s page %d text equals ExtractText', [RelativePath, Index]));
     finally
       Page.Free;
     end;
