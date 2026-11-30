@@ -509,6 +509,8 @@ uses
   Pdf4D.Tests.ImageLocations.Tests in 'Acceptance\Pdf4D.Tests.ImageLocations.Tests.pas',
   Pdf4D.Tests.PdfBoxText.Tests in 'Acceptance\Pdf4D.Tests.PdfBoxText.Tests.pas',
   Pdf4D.Tests.ContentModel.Tests in 'Acceptance\Pdf4D.Tests.ContentModel.Tests.pas',
+  Pdf4D.Tests.JsonDocuments in 'Support\Pdf4D.Tests.JsonDocuments.pas',
+  Pdf4D.Tests.JsonExport.Tests in 'Acceptance\Pdf4D.Tests.JsonExport.Tests.pas',
   Pdf4D.Tests.TextRobustness.Tests in 'Acceptance\Pdf4D.Tests.TextRobustness.Tests.pas';
 
 const

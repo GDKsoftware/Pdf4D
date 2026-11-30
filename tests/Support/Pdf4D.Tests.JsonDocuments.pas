@@ -1,0 +1,276 @@
+// Copyright 2026 GDK Software
+// Licensed under the Apache License, Version 2.0; see the LICENSE file.
+unit Pdf4D.Tests.JsonDocuments;
+
+interface
+
+uses
+  System.SysUtils,
+  System.Classes,
+  Pdf4D.Extract.Json;
+
+type
+  // Writes nothing down: it counts the bytes, keeps the largest single write and the most page models that were alive at a write
+  TJsonDiscardStream = class(TStream)
+  private
+    FPosition: Int64;
+    FTotalBytes: Int64;
+    FLargestWrite: Integer;
+    FMostLivePages: Integer;
+
+  public
+    function Read(var Buffer; Count: Longint): Longint; override;
+    function Write(const Buffer; Count: Longint): Longint; override;
+    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
+
+    property TotalBytes: Int64 read FTotalBytes;
+    property LargestWrite: Integer read FLargestWrite;
+    property MostLivePages: Integer read FMostLivePages;
+  end;
+
+  // Exports a document that is given as bytes
+  TJsonExportRun = record
+  public
+    // Every option on: text down to the words, fonts, quads, images with their data, graphics, attachment data and XMP
+    class function AllOptions: TPdfJsonOptions; static;
+    // The JSON of the document, with the options; the document is loaded with Password
+    class function Text(const Bytes: TBytes; const Options: TPdfJsonOptions; const Password: string = ''): string; static;
+    // Loads the bytes and writes them with AllOptions to a stream that keeps nothing; for the fuzz
+    class procedure Probe(const Bytes: TBytes; const Password: string); static;
+  end;
+
+  // Documents that the tests of the JSON export build, as bytes
+  TJsonDocuments = record
+  strict private
+    const Font = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+    const GridColumns = 50;
+    const GridStep = 10;
+
+  public
+    // Count pages of 200 x 200, each with two lines of text
+    class function Pages(const Count: Integer): TBytes; static;
+    // One page that draws the same 4 x 4 image Placements times
+    class function ReusedImage(const Placements: Integer): TBytes; static;
+    // One page with an outline whose only item is its own first child and its own next item
+    class function CyclicOutline: TBytes; static;
+    // One page of LineCount lines of WordsPerLine words, and LinkCount links; every link covers one whole line
+    class function LinksOverWords(const LineCount, WordsPerLine, LinkCount: Integer): TBytes; static;
+    // One page with Count small filled rectangles
+    class function Rectangles(const Count: Integer): TBytes; static;
+  end;
+
+implementation
+
+uses
+  System.Math,
+  Pdf4D.Api.Document,
+  Pdf4D.Api.Document.Interfaces,
+  Pdf4D.Common.Defines,
+  Pdf4D.Extract.Content.Interfaces,
+  Pdf4D.Tests.PdfBuilder;
+
+const
+  TwoLines = 'BT /F1 12 Tf 20 100 Td (Second) Tj ET BT /F1 12 Tf 20 150 Td (First) Tj ET';
+
+{ TJsonDiscardStream }
+
+function TJsonDiscardStream.Read(var Buffer; Count: Longint): Longint;
+begin
+  Result := 0;
+end;
+
+function TJsonDiscardStream.Write(const Buffer; Count: Longint): Longint;
+begin
+  FMostLivePages := Max(FMostLivePages, TPdfPageContent.LiveCount);
+  FLargestWrite := Max(FLargestWrite, Count);
+  Inc(FPosition, Count);
+  FTotalBytes := Max(FTotalBytes, FPosition);
+  Result := Count;
+end;
+
+function TJsonDiscardStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+begin
+  case Origin of
+    soBeginning : FPosition := Offset;
+    soCurrent   : FPosition := FPosition + Offset;
+    soEnd       : FPosition := FTotalBytes + Offset;
+  end;
+  Result := FPosition;
+end;
+
+{ TJsonExportRun }
+
+class function TJsonExportRun.AllOptions: TPdfJsonOptions;
+begin
+  Result := TPdfJsonOptions.Default;
+  Result.Content.IncludeQuads := True;
+  Result.Content.IncludeGraphics := True;
+  Result.IncludeImageData := True;
+  Result.IncludeAttachmentData := True;
+  Result.IncludeXmp := True;
+end;
+
+class function TJsonExportRun.Text(const Bytes: TBytes; const Options: TPdfJsonOptions; const Password: string): string;
+begin
+  var LoadOptions := TPdfLoadOptions.Default;
+  LoadOptions.Password := Password;
+  const Stream = TBytesStream.Create(Bytes);
+  var Document: IPdfDocument := nil;
+  try
+    Document := TPdfDocument.Load(Stream, LoadOptions);
+    Result := TPdfJsonExporter.Export(Document, Options);
+  finally
+    Document := nil;
+    Stream.Free;
+  end;
+end;
+
+class procedure TJsonExportRun.Probe(const Bytes: TBytes; const Password: string);
+begin
+  var LoadOptions := TPdfLoadOptions.Default;
+  LoadOptions.Password := Password;
+  const Stream = TBytesStream.Create(Bytes);
+  const Sink = TJsonDiscardStream.Create;
+  var Document: IPdfDocument := nil;
+  try
+    Document := TPdfDocument.Load(Stream, LoadOptions);
+    TPdfJsonExporter.Export(Document, Sink, AllOptions);
+  finally
+    Document := nil;
+    Sink.Free;
+    Stream.Free;
+  end;
+end;
+
+{ TJsonDocuments }
+
+class function TJsonDocuments.Pages(const Count: Integer): TBytes;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    const Kids = TStringBuilder.Create;
+    try
+      for var Index := 0 to Count - 1 do
+      begin
+        const PageNumber = 10 + Index * 2;
+        Kids.Append(Format('%d 0 R ', [PageNumber]));
+        Builder.AddObject(PageNumber, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 %s >> >> /Contents %d 0 R >>',
+                                             [Font, PageNumber + 1]));
+        Builder.AddStreamObject(PageNumber + 1, '', TEncoding.ASCII.GetBytes(TwoLines));
+      end;
+      Builder.AddObject(2, Format('<< /Type /Pages /Kids [%s] /Count %d >>', [Kids.ToString, Count]));
+    finally
+      Kids.Free;
+    end;
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.SetRoot(1);
+    Result := Builder.Build(TXrefStyle.Table);
+  finally
+    Builder.Free;
+  end;
+end;
+
+class function TJsonDocuments.ReusedImage(const Placements: Integer): TBytes;
+begin
+  const Content = TStringBuilder.Create;
+  const Builder = TTestPdfBuilder.Create;
+  try
+    for var Index := 0 to Placements - 1 do
+    begin
+      Content.AppendFormat('q 5 0 0 5 %d %d cm /Im1 Do Q'#10, [(Index mod GridColumns) * GridStep, (Index div GridColumns) * GridStep]);
+    end;
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.AddObject(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 700] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>');
+    Builder.AddStreamObject(4, '', TEncoding.ASCII.GetBytes(Content.ToString));
+    Builder.AddStreamObject(5, '/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8',
+                            TEncoding.ASCII.GetBytes('0123456789ABCDEF'));
+    Builder.SetRoot(1);
+    Result := Builder.Build(TXrefStyle.Table);
+  finally
+    Builder.Free;
+    Content.Free;
+  end;
+end;
+
+class function TJsonDocuments.CyclicOutline: TBytes;
+begin
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.AddObject(3, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 %s >> >> /Contents 4 0 R >>', [Font]));
+    Builder.AddStreamObject(4, '', TEncoding.ASCII.GetBytes(TwoLines));
+    Builder.AddObject(5, '<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 2 >>');
+    Builder.AddObject(6, '<< /Title (Loop) /Parent 5 0 R /First 6 0 R /Last 6 0 R /Next 6 0 R /Prev 6 0 R /Dest [3 0 R /Fit] >>');
+    Builder.SetRoot(1);
+    Result := Builder.Build(TXrefStyle.Table);
+  finally
+    Builder.Free;
+  end;
+end;
+
+class function TJsonDocuments.LinksOverWords(const LineCount, WordsPerLine, LinkCount: Integer): TBytes;
+const
+  FirstAnnotation = 10;
+  LineHeight = 6;
+  TopLine = 690;
+begin
+  const Content = TStringBuilder.Create;
+  const Line = TStringBuilder.Create;
+  const Annotations = TStringBuilder.Create;
+  const Builder = TTestPdfBuilder.Create;
+  try
+    for var Word := 1 to WordsPerLine do
+    begin
+      Line.Append('ab ');
+    end;
+    for var Index := 0 to LineCount - 1 do
+    begin
+      Content.AppendFormat('BT /F1 6 Tf 10 %d Td (%s) Tj ET'#10, [TopLine - Index * LineHeight, Line.ToString]);
+    end;
+    for var Index := 0 to LinkCount - 1 do
+    begin
+      const Number = FirstAnnotation + Index;
+      const LineY = TopLine - (Index mod LineCount) * LineHeight;
+      Annotations.Append(Format('%d 0 R ', [Number]));
+      Builder.AddObject(Number, Format('<< /Type /Annot /Subtype /Link /Rect [0 %d 600 %d] /A << /S /URI /URI (http://example.com/%d) >> >>',
+                                       [LineY - 1, LineY + LineHeight, Index]));
+    end;
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.AddObject(3, Format('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 700] /Resources << /Font << /F1 %s >> >> /Contents 4 0 R /Annots [%s] >>',
+                                [Font, Annotations.ToString]));
+    Builder.AddStreamObject(4, '', TEncoding.ASCII.GetBytes(Content.ToString));
+    Builder.SetRoot(1);
+    Result := Builder.Build(TXrefStyle.Table);
+  finally
+    Builder.Free;
+    Annotations.Free;
+    Line.Free;
+    Content.Free;
+  end;
+end;
+
+class function TJsonDocuments.Rectangles(const Count: Integer): TBytes;
+begin
+  const Content = TStringBuilder.Create;
+  const Builder = TTestPdfBuilder.Create;
+  try
+    for var Index := 0 to Count - 1 do
+    begin
+      Content.AppendFormat('%d %d 5 5 re f'#10, [(Index mod GridColumns) * GridStep, (Index div GridColumns) * GridStep]);
+    end;
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.AddObject(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 700] /Resources << >> /Contents 4 0 R >>');
+    Builder.AddStreamObject(4, '', TEncoding.ASCII.GetBytes(Content.ToString));
+    Builder.SetRoot(1);
+    Result := Builder.Build(TXrefStyle.Table);
+  finally
+    Builder.Free;
+    Content.Free;
+  end;
+end;
+
+end.

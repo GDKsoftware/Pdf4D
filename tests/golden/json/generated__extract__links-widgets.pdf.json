@@ -1,0 +1,427 @@
+{
+    "schemaVersion": "1.0",
+    "producer": "Pdf4D 1.0.0",
+    "options": {
+        "textDetail": "words",
+        "includeFonts": true,
+        "includeQuads": false,
+        "includeImages": true,
+        "includeImageData": false,
+        "includeGraphics": true,
+        "includeAttachmentData": false,
+        "includeXmp": false,
+        "startPage": 0,
+        "endPage": 0
+    },
+    "document": {
+        "version": 1.7,
+        "encrypted": false,
+        "permissions": {
+            "print": true,
+            "modify": true,
+            "extractContent": true,
+            "modifyAnnotations": true,
+            "fillInForm": true,
+            "extractForAccessibility": true,
+            "assembleDocument": true,
+            "printFaithful": true,
+            "ownerPermission": true,
+            "bits": -4
+        },
+        "pageCount": 2,
+        "fields": [
+            {
+                "name": "name",
+                "fullName": "name",
+                "kind": "text",
+                "value": "Kees"
+            },
+            {
+                "name": "agree",
+                "fullName": "agree",
+                "kind": "checkBox",
+                "value": "Yes"
+            },
+            {
+                "name": "both",
+                "fullName": "both",
+                "kind": "text",
+                "value": "shared"
+            },
+            {
+                "name": "orphan",
+                "fullName": "orphan",
+                "kind": "text",
+                "value": "lost"
+            },
+            {
+                "name": "hidden",
+                "fullName": "hidden",
+                "kind": "text",
+                "value": "none"
+            },
+            {
+                "name": "signature",
+                "fullName": "signature",
+                "kind": "signature"
+            }
+        ]
+    },
+    "pages": [
+        {
+            "index": 0,
+            "width": 400,
+            "height": 400,
+            "rotation": 0,
+            "text": "Visit Pdf4D today\r\nNext page\r\nNamed link\r\n",
+            "fonts": [
+                {
+                    "name": "Helvetica",
+                    "size": 12,
+                    "bold": false,
+                    "italic": false
+                }
+            ],
+            "blocks": [
+                {
+                    "text": "Visit Pdf4D today",
+                    "box": {
+                        "left": 20,
+                        "top": 91.38,
+                        "width": 92.04,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "Visit Pdf4D today",
+                            "box": {
+                                "left": 20,
+                                "top": 91.38,
+                                "width": 92.04,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "Visit Pdf4D today",
+                                    "box": {
+                                        "left": 20,
+                                        "top": 91.38,
+                                        "width": 92.04,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "Visit",
+                                            "box": {
+                                                "left": 20,
+                                                "top": 91.38,
+                                                "width": 22.67,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        },
+                                        {
+                                            "text": "Pdf4D",
+                                            "box": {
+                                                "left": 46,
+                                                "top": 91.38,
+                                                "width": 33.35,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        },
+                                        {
+                                            "text": "today",
+                                            "box": {
+                                                "left": 82.69,
+                                                "top": 91.38,
+                                                "width": 29.35,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "Next page",
+                    "box": {
+                        "left": 20,
+                        "top": 141.38,
+                        "width": 54.7,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "Next page",
+                            "box": {
+                                "left": 20,
+                                "top": 141.38,
+                                "width": 54.7,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "Next page",
+                                    "box": {
+                                        "left": 20,
+                                        "top": 141.38,
+                                        "width": 54.7,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "Next",
+                                            "box": {
+                                                "left": 20,
+                                                "top": 141.38,
+                                                "width": 24.67,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        },
+                                        {
+                                            "text": "page",
+                                            "box": {
+                                                "left": 48.01,
+                                                "top": 141.38,
+                                                "width": 26.69,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "Named link",
+                    "box": {
+                        "left": 20,
+                        "top": 191.38,
+                        "width": 60.01,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "Named link",
+                            "box": {
+                                "left": 20,
+                                "top": 191.38,
+                                "width": 60.01,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "Named link",
+                                    "box": {
+                                        "left": 20,
+                                        "top": 191.38,
+                                        "width": 60.01,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "Named",
+                                            "box": {
+                                                "left": 20,
+                                                "top": 191.38,
+                                                "width": 38.68,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        },
+                                        {
+                                            "text": "link",
+                                            "box": {
+                                                "left": 62.01,
+                                                "top": 191.38,
+                                                "width": 18,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ],
+            "links": [
+                {
+                    "kind": "uri",
+                    "box": {
+                        "left": 44,
+                        "top": 86,
+                        "width": 38,
+                        "height": 19
+                    },
+                    "uri": "https://example.com/pdf4d",
+                    "words": [
+                        1
+                    ]
+                },
+                {
+                    "kind": "goTo",
+                    "box": {
+                        "left": 18,
+                        "top": 138,
+                        "width": 28,
+                        "height": 17
+                    },
+                    "targetPageIndex": 1,
+                    "words": [
+                        3
+                    ]
+                },
+                {
+                    "kind": "other",
+                    "box": {
+                        "left": 18,
+                        "top": 188,
+                        "width": 82,
+                        "height": 17
+                    },
+                    "words": [
+                        5,
+                        6
+                    ]
+                }
+            ],
+            "widgets": [
+                {
+                    "fieldName": "name",
+                    "kind": "text",
+                    "value": "Kees",
+                    "box": {
+                        "left": 20,
+                        "top": 280,
+                        "width": 100,
+                        "height": 20
+                    }
+                },
+                {
+                    "fieldName": "agree",
+                    "kind": "checkBox",
+                    "value": "Yes",
+                    "box": {
+                        "left": 20,
+                        "top": 320,
+                        "width": 20,
+                        "height": 20
+                    }
+                },
+                {
+                    "fieldName": "both",
+                    "kind": "text",
+                    "value": "shared",
+                    "box": {
+                        "left": 200,
+                        "top": 280,
+                        "width": 100,
+                        "height": 20
+                    }
+                },
+                {
+                    "fieldName": "signature",
+                    "kind": "signature",
+                    "box": {
+                        "left": 300,
+                        "top": 60,
+                        "width": 80,
+                        "height": 40
+                    }
+                }
+            ]
+        },
+        {
+            "index": 1,
+            "width": 300,
+            "height": 300,
+            "rotation": 0,
+            "text": "Second page\r\n",
+            "fonts": [
+                {
+                    "name": "Helvetica",
+                    "size": 12,
+                    "bold": false,
+                    "italic": false
+                }
+            ],
+            "blocks": [
+                {
+                    "text": "Second page",
+                    "box": {
+                        "left": 10,
+                        "top": 51.38,
+                        "width": 70.72,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "Second page",
+                            "box": {
+                                "left": 10,
+                                "top": 51.38,
+                                "width": 70.72,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "Second page",
+                                    "box": {
+                                        "left": 10,
+                                        "top": 51.38,
+                                        "width": 70.72,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "Second",
+                                            "box": {
+                                                "left": 10,
+                                                "top": 51.38,
+                                                "width": 40.69,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        },
+                                        {
+                                            "text": "page",
+                                            "box": {
+                                                "left": 54.03,
+                                                "top": 51.38,
+                                                "width": 26.69,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ],
+            "widgets": [
+                {
+                    "fieldName": "both",
+                    "kind": "text",
+                    "value": "shared",
+                    "box": {
+                        "left": 50,
+                        "top": 120,
+                        "width": 100,
+                        "height": 30
+                    }
+                }
+            ]
+        }
+    ]
+}

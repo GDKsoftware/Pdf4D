@@ -580,6 +580,8 @@
         <DCCReference Include="Acceptance\Pdf4D.Tests.ImageLocations.Tests.pas"/>
         <DCCReference Include="Acceptance\Pdf4D.Tests.PdfBoxText.Tests.pas"/>
         <DCCReference Include="Acceptance\Pdf4D.Tests.ContentModel.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.JsonDocuments.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.JsonExport.Tests.pas"/>
         <DCCReference Include="Acceptance\Pdf4D.Tests.TextRobustness.Tests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

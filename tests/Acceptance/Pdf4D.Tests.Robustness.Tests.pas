@@ -7,7 +7,9 @@ interface
 uses
   System.SysUtils,
   System.IOUtils,
+  System.JSON,
   DUnitX.TestFramework,
+  Pdf4D.Extract.Json,
   Pdf4D.Tests.Corpus,
   Pdf4D.Tests.Fuzz;
 
@@ -17,6 +19,8 @@ type
   strict private
     class function GlyphTableMutation(const Font: TBytes; const Offset, Size, Index: Integer): TBytes; static;
     class procedure AssertProbeResultWhenLoadRaises(const FailureClass: ExceptClass; const IsAccepted: Boolean); static;
+    class function TimedJsonExport(const Bytes: TBytes; const Options: TPdfJsonOptions; const LimitInMilliseconds: Integer): TJSONObject; static;
+    class function FirstPageOf(const Root: TJSONObject): TJSONObject; static;
     class procedure RunMutatedInput(const Campaign: TFuzzCampaign; const What: string; const Source: TBytes; const Work: TFuzzWork;
                                     const Seed: Integer); static;
 
@@ -48,17 +52,32 @@ type
     procedure TestViewerProbeFailsOnAnotherExceptionOfTheWorker;
     [Test]
     procedure TestViewerProbeAcceptsAPdfExceptionOfTheWorker;
+    // The mutated corpus (the seeds of the first test) is written as JSON with every option on, the image data included: success or an
+    // EPdfException, never another exception and never a hang
+    [Test]
+    procedure TestMutatedCorpusThroughJsonExport;
+    // An outline that is its own child and its own next item: the export ends in time and is valid JSON
+    [Test]
+    procedure TestJsonExportOfACyclicOutlineEndsInTime;
+    // 5 000 links over 5 000 words: every link lists the words of its line, and the export ends in time
+    [Test]
+    procedure TestJsonExportOfManyLinksOverManyWordsEndsInTime;
+    // A page with more rectangles than the shape cap: the shapes stop at the cap, in time
+    [Test]
+    procedure TestJsonExportOfAPageAtTheShapeCapEndsInTime;
   end;
 
 implementation
 
 uses
   System.Math,
+  System.Diagnostics,
   System.Types,
   System.UITypes,
   System.Generics.Collections,
   Pdf4D.Common.Defines,
   Pdf4D.Model.Rectangle,
+  Pdf4D.Tests.JsonDocuments,
   Pdf4D.Viewer.Types,
   Pdf4D.Viewer.Session,
   Pdf4D.Viewer.PageViewController,
@@ -92,6 +111,12 @@ const
   BudgetPageScrollPixels = 700;
   BudgetThumbnailScrollPixels = 200;
   BudgetZoomSteps = 3;
+  HostileLimitInMilliseconds = 30000;
+  HostileLinkCount = 5000;
+  HostileLineCount = 100;
+  HostileWordsPerLine = 50;
+  ShapeCap = 1000;
+  RectanglesOverTheCap = 1200;
 
 { TRobustnessTests }
 
@@ -240,6 +265,71 @@ end;
 procedure TRobustnessTests.TestViewerProbeAcceptsAPdfExceptionOfTheWorker;
 begin
   AssertProbeResultWhenLoadRaises(EPdfParseException, True);
+end;
+
+procedure TRobustnessTests.TestMutatedCorpusThroughJsonExport;
+begin
+  TFuzzJsonExporting.Probe :=
+    procedure(const Bytes: TBytes; const Password: string)
+    begin
+      TJsonExportRun.Probe(Bytes, Password);
+    end;
+  try
+    TFuzzCampaign.RunMutatedCorpus(TFuzzWork.JsonExport);
+  finally
+    TFuzzJsonExporting.Probe := nil;
+  end;
+end;
+
+class function TRobustnessTests.TimedJsonExport(const Bytes: TBytes; const Options: TPdfJsonOptions; const LimitInMilliseconds: Integer): TJSONObject;
+begin
+  const Watch = TStopwatch.StartNew;
+  const Text = TJsonExportRun.Text(Bytes, Options);
+  Assert.IsTrue(Watch.ElapsedMilliseconds < LimitInMilliseconds, Format('The export took %d ms', [Watch.ElapsedMilliseconds]));
+
+  const Parsed = TJSONObject.ParseJSONValue(Text, True, True);
+  Assert.IsTrue(Parsed is TJSONObject, 'The export is a JSON object');
+  Result := TJSONObject(Parsed);
+end;
+
+class function TRobustnessTests.FirstPageOf(const Root: TJSONObject): TJSONObject;
+begin
+  Result := (Root.GetValue('pages') as TJSONArray).Items[0] as TJSONObject;
+end;
+
+procedure TRobustnessTests.TestJsonExportOfACyclicOutlineEndsInTime;
+begin
+  const Root = TimedJsonExport(TJsonDocuments.CyclicOutline, TJsonExportRun.AllOptions, HostileLimitInMilliseconds);
+  try
+    Assert.AreEqual(1, (Root.GetValue('pages') as TJSONArray).Count);
+  finally
+    Root.Free;
+  end;
+end;
+
+procedure TRobustnessTests.TestJsonExportOfManyLinksOverManyWordsEndsInTime;
+begin
+  const Bytes = TJsonDocuments.LinksOverWords(HostileLineCount, HostileWordsPerLine, HostileLinkCount);
+  const Root = TimedJsonExport(Bytes, TJsonExportRun.AllOptions, HostileLimitInMilliseconds);
+  try
+    const Links = FirstPageOf(Root).GetValue('links') as TJSONArray;
+    Assert.AreEqual(HostileLinkCount, Links.Count, 'Every link is listed');
+  finally
+    Root.Free;
+  end;
+end;
+
+procedure TRobustnessTests.TestJsonExportOfAPageAtTheShapeCapEndsInTime;
+begin
+  var Options := TJsonExportRun.AllOptions;
+  Options.Content.MaxShapesPerPage := ShapeCap;
+  const Root = TimedJsonExport(TJsonDocuments.Rectangles(RectanglesOverTheCap), Options, HostileLimitInMilliseconds);
+  try
+    const Shapes = FirstPageOf(Root).GetValue('shapes') as TJSONArray;
+    Assert.AreEqual(ShapeCap, Shapes.Count, 'The shapes stop at the cap');
+  finally
+    Root.Free;
+  end;
 end;
 
 procedure TRobustnessTests.TestCachesStayWithinBudget;

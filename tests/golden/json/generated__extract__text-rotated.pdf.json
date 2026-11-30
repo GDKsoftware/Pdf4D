@@ -1,0 +1,760 @@
+{
+    "schemaVersion": "1.0",
+    "producer": "Pdf4D 1.0.0",
+    "options": {
+        "textDetail": "words",
+        "includeFonts": true,
+        "includeQuads": false,
+        "includeImages": true,
+        "includeImageData": false,
+        "includeGraphics": true,
+        "includeAttachmentData": false,
+        "includeXmp": false,
+        "startPage": 0,
+        "endPage": 0
+    },
+    "document": {
+        "version": 1.7,
+        "encrypted": false,
+        "permissions": {
+            "print": true,
+            "modify": true,
+            "extractContent": true,
+            "modifyAnnotations": true,
+            "fillInForm": true,
+            "extractForAccessibility": true,
+            "assembleDocument": true,
+            "printFaithful": true,
+            "ownerPermission": true,
+            "bits": -4
+        },
+        "pageCount": 5
+    },
+    "pages": [
+        {
+            "index": 0,
+            "width": 500,
+            "height": 600,
+            "rotation": 0,
+            "text": "UL UR\r\nLL LR\r\n",
+            "fonts": [
+                {
+                    "name": "Helvetica",
+                    "size": 12,
+                    "bold": false,
+                    "italic": false
+                }
+            ],
+            "blocks": [
+                {
+                    "text": "UL UR",
+                    "box": {
+                        "left": 20,
+                        "top": 31.38,
+                        "width": 437.33,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "UL UR",
+                            "box": {
+                                "left": 20,
+                                "top": 31.38,
+                                "width": 437.33,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "UL",
+                                    "box": {
+                                        "left": 20,
+                                        "top": 31.38,
+                                        "width": 15.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UL",
+                                            "box": {
+                                                "left": 20,
+                                                "top": 31.38,
+                                                "width": 15.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "UR",
+                                    "box": {
+                                        "left": 440,
+                                        "top": 31.38,
+                                        "width": 17.33,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UR",
+                                            "box": {
+                                                "left": 440,
+                                                "top": 31.38,
+                                                "width": 17.33,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "LL LR",
+                    "box": {
+                        "left": 20,
+                        "top": 571.38,
+                        "width": 435.34,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "LL LR",
+                            "box": {
+                                "left": 20,
+                                "top": 571.38,
+                                "width": 435.34,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "LL",
+                                    "box": {
+                                        "left": 20,
+                                        "top": 571.38,
+                                        "width": 13.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LL",
+                                            "box": {
+                                                "left": 20,
+                                                "top": 571.38,
+                                                "width": 13.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "LR",
+                                    "box": {
+                                        "left": 440,
+                                        "top": 571.38,
+                                        "width": 15.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LR",
+                                            "box": {
+                                                "left": 440,
+                                                "top": 571.38,
+                                                "width": 15.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "index": 1,
+            "width": 600,
+            "height": 500,
+            "rotation": 90,
+            "text": "UL UR\r\nLL LR\r\n",
+            "fonts": [
+                {
+                    "name": "Helvetica",
+                    "size": 12,
+                    "bold": false,
+                    "italic": false
+                }
+            ],
+            "blocks": [
+                {
+                    "text": "UL UR",
+                    "box": {
+                        "left": 557.52,
+                        "top": 20,
+                        "width": 11.1,
+                        "height": 437.33
+                    },
+                    "lines": [
+                        {
+                            "text": "UL UR",
+                            "box": {
+                                "left": 557.52,
+                                "top": 20,
+                                "width": 11.1,
+                                "height": 437.33
+                            },
+                            "segments": [
+                                {
+                                    "text": "UL",
+                                    "box": {
+                                        "left": 557.52,
+                                        "top": 20,
+                                        "width": 11.1,
+                                        "height": 15.34
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UL",
+                                            "box": {
+                                                "left": 557.52,
+                                                "top": 20,
+                                                "width": 11.1,
+                                                "height": 15.34
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "UR",
+                                    "box": {
+                                        "left": 557.52,
+                                        "top": 440,
+                                        "width": 11.1,
+                                        "height": 17.33
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UR",
+                                            "box": {
+                                                "left": 557.52,
+                                                "top": 440,
+                                                "width": 11.1,
+                                                "height": 17.33
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "LL LR",
+                    "box": {
+                        "left": 17.52,
+                        "top": 20,
+                        "width": 11.1,
+                        "height": 435.34
+                    },
+                    "lines": [
+                        {
+                            "text": "LL LR",
+                            "box": {
+                                "left": 17.52,
+                                "top": 20,
+                                "width": 11.1,
+                                "height": 435.34
+                            },
+                            "segments": [
+                                {
+                                    "text": "LL",
+                                    "box": {
+                                        "left": 17.52,
+                                        "top": 20,
+                                        "width": 11.1,
+                                        "height": 13.34
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LL",
+                                            "box": {
+                                                "left": 17.52,
+                                                "top": 20,
+                                                "width": 11.1,
+                                                "height": 13.34
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "LR",
+                                    "box": {
+                                        "left": 17.52,
+                                        "top": 440,
+                                        "width": 11.1,
+                                        "height": 15.34
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LR",
+                                            "box": {
+                                                "left": 17.52,
+                                                "top": 440,
+                                                "width": 11.1,
+                                                "height": 15.34
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "index": 2,
+            "width": 500,
+            "height": 600,
+            "rotation": 180,
+            "text": "UL UR\r\nLL LR\r\n",
+            "fonts": [
+                {
+                    "name": "Helvetica",
+                    "size": 12,
+                    "bold": false,
+                    "italic": false
+                }
+            ],
+            "blocks": [
+                {
+                    "text": "UL UR",
+                    "box": {
+                        "left": 42.67,
+                        "top": 557.52,
+                        "width": 437.33,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "UL UR",
+                            "box": {
+                                "left": 42.67,
+                                "top": 557.52,
+                                "width": 437.33,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "UL",
+                                    "box": {
+                                        "left": 464.66,
+                                        "top": 557.52,
+                                        "width": 15.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UL",
+                                            "box": {
+                                                "left": 464.66,
+                                                "top": 557.52,
+                                                "width": 15.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "UR",
+                                    "box": {
+                                        "left": 42.67,
+                                        "top": 557.52,
+                                        "width": 17.33,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UR",
+                                            "box": {
+                                                "left": 42.67,
+                                                "top": 557.52,
+                                                "width": 17.33,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "LL LR",
+                    "box": {
+                        "left": 44.66,
+                        "top": 17.52,
+                        "width": 435.34,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "LL LR",
+                            "box": {
+                                "left": 44.66,
+                                "top": 17.52,
+                                "width": 435.34,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "LL",
+                                    "box": {
+                                        "left": 466.66,
+                                        "top": 17.52,
+                                        "width": 13.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LL",
+                                            "box": {
+                                                "left": 466.66,
+                                                "top": 17.52,
+                                                "width": 13.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "LR",
+                                    "box": {
+                                        "left": 44.66,
+                                        "top": 17.52,
+                                        "width": 15.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LR",
+                                            "box": {
+                                                "left": 44.66,
+                                                "top": 17.52,
+                                                "width": 15.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "index": 3,
+            "width": 600,
+            "height": 500,
+            "rotation": 270,
+            "text": "UL UR\r\nLL LR\r\n",
+            "fonts": [
+                {
+                    "name": "Helvetica",
+                    "size": 12,
+                    "bold": false,
+                    "italic": false
+                }
+            ],
+            "blocks": [
+                {
+                    "text": "UL UR",
+                    "box": {
+                        "left": 31.38,
+                        "top": 42.67,
+                        "width": 11.1,
+                        "height": 437.33
+                    },
+                    "lines": [
+                        {
+                            "text": "UL UR",
+                            "box": {
+                                "left": 31.38,
+                                "top": 42.67,
+                                "width": 11.1,
+                                "height": 437.33
+                            },
+                            "segments": [
+                                {
+                                    "text": "UL",
+                                    "box": {
+                                        "left": 31.38,
+                                        "top": 464.66,
+                                        "width": 11.1,
+                                        "height": 15.34
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UL",
+                                            "box": {
+                                                "left": 31.38,
+                                                "top": 464.66,
+                                                "width": 11.1,
+                                                "height": 15.34
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "UR",
+                                    "box": {
+                                        "left": 31.38,
+                                        "top": 42.67,
+                                        "width": 11.1,
+                                        "height": 17.33
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UR",
+                                            "box": {
+                                                "left": 31.38,
+                                                "top": 42.67,
+                                                "width": 11.1,
+                                                "height": 17.33
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "LL LR",
+                    "box": {
+                        "left": 571.38,
+                        "top": 44.66,
+                        "width": 11.1,
+                        "height": 435.34
+                    },
+                    "lines": [
+                        {
+                            "text": "LL LR",
+                            "box": {
+                                "left": 571.38,
+                                "top": 44.66,
+                                "width": 11.1,
+                                "height": 435.34
+                            },
+                            "segments": [
+                                {
+                                    "text": "LL",
+                                    "box": {
+                                        "left": 571.38,
+                                        "top": 466.66,
+                                        "width": 11.1,
+                                        "height": 13.34
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LL",
+                                            "box": {
+                                                "left": 571.38,
+                                                "top": 466.66,
+                                                "width": 11.1,
+                                                "height": 13.34
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "LR",
+                                    "box": {
+                                        "left": 571.38,
+                                        "top": 44.66,
+                                        "width": 11.1,
+                                        "height": 15.34
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LR",
+                                            "box": {
+                                                "left": 571.38,
+                                                "top": 44.66,
+                                                "width": 11.1,
+                                                "height": 15.34
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "index": 4,
+            "width": 600,
+            "height": 800,
+            "rotation": 0,
+            "text": "UL UR\r\nLL LR\r\n",
+            "fonts": [
+                {
+                    "name": "Helvetica",
+                    "size": 12,
+                    "bold": false,
+                    "italic": false
+                }
+            ],
+            "blocks": [
+                {
+                    "text": "UL UR",
+                    "box": {
+                        "left": 20,
+                        "top": 31.38,
+                        "width": 537.33,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "UL UR",
+                            "box": {
+                                "left": 20,
+                                "top": 31.38,
+                                "width": 537.33,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "UL",
+                                    "box": {
+                                        "left": 20,
+                                        "top": 31.38,
+                                        "width": 15.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UL",
+                                            "box": {
+                                                "left": 20,
+                                                "top": 31.38,
+                                                "width": 15.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "UR",
+                                    "box": {
+                                        "left": 540,
+                                        "top": 31.38,
+                                        "width": 17.33,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "UR",
+                                            "box": {
+                                                "left": 540,
+                                                "top": 31.38,
+                                                "width": 17.33,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "text": "LL LR",
+                    "box": {
+                        "left": 20,
+                        "top": 771.38,
+                        "width": 535.34,
+                        "height": 11.1
+                    },
+                    "lines": [
+                        {
+                            "text": "LL LR",
+                            "box": {
+                                "left": 20,
+                                "top": 771.38,
+                                "width": 535.34,
+                                "height": 11.1
+                            },
+                            "segments": [
+                                {
+                                    "text": "LL",
+                                    "box": {
+                                        "left": 20,
+                                        "top": 771.38,
+                                        "width": 13.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LL",
+                                            "box": {
+                                                "left": 20,
+                                                "top": 771.38,
+                                                "width": 13.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                },
+                                {
+                                    "text": "LR",
+                                    "box": {
+                                        "left": 540,
+                                        "top": 771.38,
+                                        "width": 15.34,
+                                        "height": 11.1
+                                    },
+                                    "words": [
+                                        {
+                                            "text": "LR",
+                                            "box": {
+                                                "left": 540,
+                                                "top": 771.38,
+                                                "width": 15.34,
+                                                "height": 11.1
+                                            },
+                                            "font": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
