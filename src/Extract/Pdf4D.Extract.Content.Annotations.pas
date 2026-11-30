@@ -7,6 +7,7 @@ unit Pdf4D.Extract.Content.Annotations;
 interface
 
 uses
+  System.SysUtils,
   System.Types,
   System.Generics.Collections,
   Pdf4D.Api.Page.Interfaces,
@@ -86,20 +87,26 @@ type
 
   // The widgets of the form of a document by page. A widget is on the page that its /P names; a widget without a valid /P is on the page
   // whose /Annots lists it, and a widget that no page lists is left out. The index is made on first use and then reused for every page.
+  // A widget or a page that cannot be read is left out (one log line for the document); the other widgets and pages are not affected.
   TPdfWidgetIndex = class
   private
     FDocument: TPDDocument;
     FPlaces: TObjectDictionary<Integer, TList<TPdfWidgetPlace>>;
     FPageOfAnnotation: TDictionary<TCosDictionary, Integer>;
     FIsBuilt: Boolean;
+    FHasLoggedFailure: Boolean;
 
     procedure Build;
+    procedure BuildFromFormFields;
+    procedure LogFailure(const What: string; const Failure: Exception);
     procedure AddWidgetsOf(const Field: TPDField);
+    procedure TryAddWidget(const Field: TPDField; const Widget: TCosDictionary);
     procedure AddWidget(const Field: TPDField; const Widget: TCosDictionary);
     function TryFindPageIndex(const Widget: TCosDictionary; out PageIndex: Integer): Boolean;
     function TryFindPageFromParent(const Widget: TCosDictionary; out PageIndex: Integer): Boolean;
     function TryFindPageFromAnnotations(const Widget: TCosDictionary; out PageIndex: Integer): Boolean;
     procedure IndexAnnotationsOfPages;
+    procedure IndexAnnotationsOfPage(const PageIndex: Integer);
     class function ValueOf(const Field: TPDField): string; static;
 
   public
@@ -113,7 +120,6 @@ type
 implementation
 
 uses
-  System.SysUtils,
   System.Math,
   Pdf4D.Common.Defines,
   Pdf4D.Cos.Names,
@@ -424,15 +430,23 @@ begin
   const Grid = TPdfWordGrid.Create(WordBoxesOf(Blocks));
   try
     SetLength(Result, Min(Length(Links), MaxLinksPerPage));
+    var Count := 0;
     for var Index := 0 to High(Result) do
     begin
       const Quads = PageQuadsOf(Links[Index], Space);
-      Result[Index].Kind := Links[Index].Kind;
-      Result[Index].TargetPageIndex := Links[Index].TargetPageIndex;
-      Result[Index].Uri := Links[Index].Uri;
-      Result[Index].Box := BoxOf(Quads);
-      Result[Index].WordIndexes := CoveredWordsOf(Quads, Grid);
+      const Box = BoxOf(Quads);
+      // The boxes of the model are finite: a link whose box is not is left out
+      if TPdfPageSpace.IsFinite(Box) then
+      begin
+        Result[Count].Kind := Links[Index].Kind;
+        Result[Count].TargetPageIndex := Links[Index].TargetPageIndex;
+        Result[Count].Uri := Links[Index].Uri;
+        Result[Count].Box := Box;
+        Result[Count].WordIndexes := CoveredWordsOf(Quads, Grid);
+        Inc(Count);
+      end;
     end;
+    SetLength(Result, Count);
   finally
     Grid.Free;
   end;
@@ -471,18 +485,26 @@ begin
   end;
 end;
 
-procedure TPdfWidgetIndex.IndexAnnotationsOfPages;
+procedure TPdfWidgetIndex.LogFailure(const What: string; const Failure: Exception);
 begin
-  if Assigned(FPageOfAnnotation) then
+  if TPdfFailure.IsFatal(Failure) then
   begin
-    Exit;
+    raise Failure;
   end;
 
-  FPageOfAnnotation := TDictionary<TCosDictionary, Integer>.Create;
-  const Pages = FDocument.Pages;
-  for var PageIndex := 0 to Pages.EnumeratedCount - 1 do
+  const Log = FDocument.Context.Log;
+  if Assigned(Log) and not FHasLoggedFailure then
   begin
-    const Annotations = Pages.Get(PageIndex).Annotations;
+    Log.Warning('%s cannot be read and is left out of the widgets: %s', [What, Failure.Message]);
+  end;
+  FHasLoggedFailure := True;
+end;
+
+// The annotations of a page that cannot be read are not indexed; the widgets of the other pages are
+procedure TPdfWidgetIndex.IndexAnnotationsOfPage(const PageIndex: Integer);
+begin
+  try
+    const Annotations = FDocument.Pages.Get(PageIndex).Annotations;
     try
       for var Annotation in Annotations do
       begin
@@ -491,6 +513,31 @@ begin
     finally
       Annotations.Free;
     end;
+  except
+    on Failure: Exception do
+    begin
+      LogFailure(Format('The annotations of page %d', [PageIndex + 1]), Failure);
+    end;
+  end;
+end;
+
+procedure TPdfWidgetIndex.IndexAnnotationsOfPages;
+begin
+  if Assigned(FPageOfAnnotation) then
+  begin
+    Exit;
+  end;
+
+  FPageOfAnnotation := TDictionary<TCosDictionary, Integer>.Create;
+  try
+    for var PageIndex := 0 to FDocument.Pages.EnumeratedCount - 1 do
+    begin
+      IndexAnnotationsOfPage(PageIndex);
+    end;
+  except
+    // No half-made map stays behind: a next use makes it again
+    FreeAndNil(FPageOfAnnotation);
+    raise;
   end;
 end;
 
@@ -554,33 +601,64 @@ begin
   end;
 end;
 
-procedure TPdfWidgetIndex.AddWidgetsOf(const Field: TPDField);
+procedure TPdfWidgetIndex.TryAddWidget(const Field: TPDField; const Widget: TCosDictionary);
 begin
-  for var Widget in Field.Widgets do
-  begin
+  try
     AddWidget(Field, Widget);
+  except
+    on Failure: Exception do
+    begin
+      LogFailure('A widget', Failure);
+    end;
   end;
 end;
 
-// The index counts as built when every field has been read. A failure halfway leaves nothing behind, so the next page fails the same way
-// and no page gets a partial list.
+procedure TPdfWidgetIndex.AddWidgetsOf(const Field: TPDField);
+begin
+  var Widgets: TArray<TCosDictionary>;
+  try
+    Widgets := Field.Widgets;
+  except
+    on Failure: Exception do
+    begin
+      LogFailure('The widgets of a field', Failure);
+      Exit;
+    end;
+  end;
+
+  for var Widget in Widgets do
+  begin
+    TryAddWidget(Field, Widget);
+  end;
+end;
+
+procedure TPdfWidgetIndex.BuildFromFormFields;
+begin
+  var Form: TPDAcroForm;
+  if FDocument.Catalog.TryGetAcroForm(Form) then
+  begin
+    for var Field in Form.GetFieldTree do
+    begin
+      if Field.Kind <> TPdfFieldKind.NonTerminal then
+      begin
+        AddWidgetsOf(Field);
+      end;
+    end;
+  end;
+end;
+
+// A widget or a page that cannot be read is left out. When the field tree itself cannot be walked no page has widgets, so that a page
+// does not depend on the order in which the pages are read.
 procedure TPdfWidgetIndex.Build;
 begin
   try
-    var Form: TPDAcroForm;
-    if FDocument.Catalog.TryGetAcroForm(Form) then
-    begin
-      for var Field in Form.GetFieldTree do
-      begin
-        if Field.Kind <> TPdfFieldKind.NonTerminal then
-        begin
-          AddWidgetsOf(Field);
-        end;
-      end;
-    end;
+    BuildFromFormFields;
   except
-    FPlaces.Clear;
-    raise;
+    on Failure: Exception do
+    begin
+      LogFailure('The form', Failure);
+      FPlaces.Clear;
+    end;
   end;
   FIsBuilt := True;
 end;
@@ -599,17 +677,24 @@ begin
   end;
 
   SetLength(Result, OnPage.Count);
-  for var Index := 0 to OnPage.Count - 1 do
+  var Count := 0;
+  for var Place in OnPage do
   begin
-    const Place = OnPage[Index];
-    Result[Index].FieldName := Place.FieldName;
-    Result[Index].Kind := Place.Kind;
-    Result[Index].Value := Place.Value;
-    Result[Index].Box := Space.BoundsOf([TPointF.Create(Place.Rect.LowerLeftX, Place.Rect.LowerLeftY),
-                                         TPointF.Create(Place.Rect.UpperRightX, Place.Rect.LowerLeftY),
-                                         TPointF.Create(Place.Rect.UpperRightX, Place.Rect.UpperRightY),
-                                         TPointF.Create(Place.Rect.LowerLeftX, Place.Rect.UpperRightY)]);
+    const Box = Space.BoundsOf([TPointF.Create(Place.Rect.LowerLeftX, Place.Rect.LowerLeftY),
+                                TPointF.Create(Place.Rect.UpperRightX, Place.Rect.LowerLeftY),
+                                TPointF.Create(Place.Rect.UpperRightX, Place.Rect.UpperRightY),
+                                TPointF.Create(Place.Rect.LowerLeftX, Place.Rect.UpperRightY)]);
+    // The boxes of the model are finite: a widget whose box is not is left out
+    if TPdfPageSpace.IsFinite(Box) then
+    begin
+      Result[Count].FieldName := Place.FieldName;
+      Result[Count].Kind := Place.Kind;
+      Result[Count].Value := Place.Value;
+      Result[Count].Box := Box;
+      Inc(Count);
+    end;
   end;
+  SetLength(Result, Count);
 end;
 
 end.
