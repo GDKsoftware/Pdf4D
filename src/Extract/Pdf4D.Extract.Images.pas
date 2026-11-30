@@ -133,8 +133,8 @@ function TPdfPageImages.Decoded(const Decode: Integer): TArray<TPdfImageData>;
 begin
   const Collector = NewCollector;
   try
-    // The listing walk has said that the page is over a limit; this one does not say it again
-    Collector.LogsLimits := False;
+    // A listing walk has said already that the page is over a limit; this one does not say it again
+    Collector.LogsLimits := (not FIsListed);
     Collector.DecodeIndex := Decode;
     Collector.ProcessPage(FModelPage.ModelPage);
     Result := Collector.Data;
@@ -159,18 +159,8 @@ end;
 
 function TPdfPageImages.GetAllData: TArray<TPdfImageData>;
 begin
-  List;
+  // The walk that decodes lists the placements as well: one entry per placement, in the order of Images
   Result := Decoded(TPdfGraphicsCollector.DecodeAll);
-
-  // The contract is one entry per listed image; a walk that ended early leaves the rest without data
-  const DecodedCount = Length(Result);
-  SetLength(Result, Length(FImages));
-  for var Index := DecodedCount to High(Result) do
-  begin
-    Result[Index] := Default(TPdfImageData);
-    Result[Index].Format := TPdfImageDataFormat.None;
-    Result[Index].Error := DataNotAvailable;
-  end;
 end;
 
 end.
