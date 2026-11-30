@@ -111,11 +111,11 @@ The final round of milestone M4 (the content model, the image API and the JSON e
 
 | Platform | Commit | Core | Skia | VCL | FMX | Leaks |
 |---|---|---|---|---|---|---|
-| Win32 | `d104d02` | 5650 | 292 | 117 | 138 | 0 |
-| Win64 | `63af680` plus a test-only change | 5650 | 292 | 117 | 138 | 0 |
-| Linux64 | `d104d02` | 5651 | 292 | n/a | n/a | 0 |
+| Win32 | `49ec276` | 5658 | 292 | 117 | 138 | 0 |
+| Win64 | `49ec276` | 5658 | 292 | 117 | 138 | 0 |
+| Linux64 | `549538c` | 5659 | 292 | n/a | n/a | 0 |
 
-- Every suite was green in both passes. The whole Win32 build, with all packages, demos and suites, took 1 h 04 min.
+- Every suite was green in both passes, with no hints or warnings. `549538c` only adds `Posix.Stdio` to the Linux64 uses clause of `pdf2json` (hint H2443), so the Windows results of `49ec276` hold for it. The whole Win32 build, with all packages, demos and suites, took about 1 h.
 - Linux64 had one intermittent linker failure: `ld.lld` could not open an object file whose name was garbled in the compiler's link list. A re-run linked cleanly; the cause was not found.
 - The export of the corpus (`tools\json\export-corpus.ps1`, Win64 Release): 214 files, 836 exports, 836 valid JSON files, 5 known unloadable files, 178 s, exit code 0.
 
