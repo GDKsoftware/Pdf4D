@@ -411,20 +411,20 @@ begin
   const Horizontal = TRectF.Create(5, 70, 60, 70);
 
   var Box := TPdfContentTextBuilder.UnionOf(Point, Point);
-  Assert.AreEqual(30.0, Double(Box.Left), 'point and point: Left');
-  Assert.AreEqual(40.0, Double(Box.Bottom), 'point and point: Bottom');
+  Assert.AreEqual(Double(30.0), Double(Box.Left), 'point and point: Left');
+  Assert.AreEqual(Double(40.0), Double(Box.Bottom), 'point and point: Bottom');
 
   Box := TPdfContentTextBuilder.UnionOf(Point, Vertical);
-  Assert.AreEqual(30.0, Double(Box.Left), 'Left');
-  Assert.AreEqual(10.0, Double(Box.Top), 'Top');
-  Assert.AreEqual(50.0, Double(Box.Right), 'Right');
-  Assert.AreEqual(90.0, Double(Box.Bottom), 'Bottom');
+  Assert.AreEqual(Double(30.0), Double(Box.Left), 'Left');
+  Assert.AreEqual(Double(10.0), Double(Box.Top), 'Top');
+  Assert.AreEqual(Double(50.0), Double(Box.Right), 'Right');
+  Assert.AreEqual(Double(90.0), Double(Box.Bottom), 'Bottom');
 
   Box := TPdfContentTextBuilder.UnionOf(Box, Horizontal);
-  Assert.AreEqual(5.0, Double(Box.Left), 'with a horizontal hairline: Left');
-  Assert.AreEqual(10.0, Double(Box.Top), 'with a horizontal hairline: Top');
-  Assert.AreEqual(60.0, Double(Box.Right), 'with a horizontal hairline: Right');
-  Assert.AreEqual(90.0, Double(Box.Bottom), 'with a horizontal hairline: Bottom');
+  Assert.AreEqual(Double(5.0), Double(Box.Left), 'with a horizontal hairline: Left');
+  Assert.AreEqual(Double(10.0), Double(Box.Top), 'with a horizontal hairline: Top');
+  Assert.AreEqual(Double(60.0), Double(Box.Right), 'with a horizontal hairline: Right');
+  Assert.AreEqual(Double(90.0), Double(Box.Bottom), 'with a horizontal hairline: Bottom');
 end;
 
 procedure TPdfContentTextTests.TestBoxesOfParentsHoldDegenerateWords;
