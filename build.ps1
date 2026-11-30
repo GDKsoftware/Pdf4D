@@ -41,8 +41,9 @@ $PackageFiles = @('packages\Pdf4D.dproj', 'packages\Pdf4D.Render.dproj', 'packag
 # The VCL and FMX packages are built for Windows only (Win32 and Win64); dclPdf4D.Vcl and dclPdf4D.FMX are the design-time packages for
 # the IDE (a 64-bit IDE loads the Win64 build, a 32-bit IDE the Win32 build)
 $WindowsPackageFiles = @('packages\Pdf4D.Vcl.dproj', 'packages\Pdf4D.Vcl.Skia.dproj', 'packages\dclPdf4D.Vcl.dproj', 'packages\Pdf4D.FMX.dproj', 'packages\Pdf4D.FMX.Skia.dproj', 'packages\dclPdf4D.FMX.dproj') | ForEach-Object { Join-Path $PSScriptRoot $_ }
-# The demo applications, built for Windows only (compiled, not run)
-$DemoFiles = @('demos\Vcl\Pdf4DInvoiceDemo.dproj', 'demos\FMX\Pdf4DInvoiceDemoFmx.dproj') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+# The VCL and FMX demos are built for Windows only; the console demo pdf2json for every platform (compiled, not run)
+$WindowsDemoFiles = @('demos\Vcl\Pdf4DInvoiceDemo.dproj', 'demos\FMX\Pdf4DInvoiceDemoFmx.dproj') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+$ConsoleDemoFiles = @(@('demos\Console\pdf2json.dproj') | ForEach-Object { Join-Path $PSScriptRoot $_ })
 
 # Hints and warnings of our own code fail the build; hints inside the Embarcadero-supplied DUnitX source are not ours to fix
 function Test-NoBuildProblems([string[]]$Output, [string]$TargetPlatform) {
@@ -80,9 +81,10 @@ function Invoke-PackageBuild([string]$TargetPlatform) {
     }
 }
 
-# The demo is compiled only, for Windows; it is not run
+# The demos are compiled only; they are not run
 function Invoke-DemoBuild([string]$TargetPlatform) {
-    foreach ($demoFile in $DemoFiles) {
+    $files = if ($TargetPlatform -eq 'Linux64') { $ConsoleDemoFiles } else { $ConsoleDemoFiles + $WindowsDemoFiles }
+    foreach ($demoFile in $files) {
         Write-Host "=== Demo $([IO.Path]::GetFileNameWithoutExtension($demoFile)) $TargetPlatform $Config ==="
         $output = Invoke-MsBuild $demoFile $TargetPlatform
         Test-NoBuildProblems $output $TargetPlatform
@@ -418,9 +420,7 @@ if ($platforms -contains 'Linux64') {
 
 foreach ($targetPlatform in $platforms) {
     Invoke-PackageBuild $targetPlatform
-    if ($targetPlatform -ne 'Linux64') {
-        Invoke-DemoBuild $targetPlatform
-    }
+    Invoke-DemoBuild $targetPlatform
     foreach ($testProject in ($TestProjects | Where-Object { $Suite -eq 'All' -or $_.Name -eq $Suite })) {
         if ($testProject.WindowsOnly -and $targetPlatform -eq 'Linux64') {
             continue

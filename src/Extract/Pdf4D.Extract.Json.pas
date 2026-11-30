@@ -11,6 +11,10 @@ uses
   Pdf4D.Api.Document.Interfaces,
   Pdf4D.Extract.Content.Interfaces;
 
+const
+  // The version of the library; the JSON export names it in "producer"
+  Pdf4DVersion = '1.0.0';
+
 type
   TPdfJsonOptions = record
     Content: TPdfContentOptions;
@@ -88,7 +92,7 @@ type
     // The bytes of one piece of base64 text; a multiple of 3, so that the pieces join without padding
     const Base64ChunkBytes = 3 * 16 * 1024;
     const SchemaVersion = '1.0';
-    const ProducerName = 'Pdf4D 1.0.0';
+    const ProducerName = 'Pdf4D ' + Pdf4DVersion;
     const NoDataText = 'The image has no data';
     const MismatchText = 'The image data does not match the image placements of the page';
     // Every text of the JSON is a constant: the file does not depend on the language of the user interface
