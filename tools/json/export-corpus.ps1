@@ -10,7 +10,7 @@
 # A file that cannot be loaded is an error as well, except the five that the whole-corpus test (TestWholeCorpusExportsWithoutError)
 # knows: four with public key security and PDFBOX-6041-example.pdf.
 #
-# Needs Python 3 with the jsonschema module (pip install jsonschema); -Python names the interpreter.
+# Needs Python 3 with the jsonschema module (python -m pip install --user -r tools/json/requirements.txt); -Python names the interpreter.
 # Build the demo first: .\build.ps1 -Platform Win64 -Config Release (the demo is demos\Console\Win64\Release\pdf2json.exe).
 # The JSON files go to a temporary folder that is removed at the end; -KeepOutput keeps it.
 param(
@@ -152,7 +152,7 @@ function Test-Pass([string]$Detail) {
 function Test-PythonSetup {
     & $Python -c 'import jsonschema' 2>$null
     if ($LASTEXITCODE -ne 0) {
-        throw "Python 3 with the jsonschema module is needed ('$Python' -c 'import jsonschema' failed): install it with pip install jsonschema, or pass -Python"
+        throw "Python 3 with the jsonschema module is needed ('$Python' -c 'import jsonschema' failed): install it with python -m pip install --user -r tools/json/requirements.txt, or pass -Python"
     }
 }
 

@@ -54,7 +54,7 @@ All keys are always present, so a reader knows which detail level is in the file
 | Field | Type | Meaning |
 |---|---|---|
 | `textDetail` | `"none"`, `"text"`, `"lines"`, `"words"` | `none`: no text at all. `text`: only `text` per page. `lines`: also `blocks`, `lines` and `segments`. `words`: also `words` (and `font`, `quads`, link `words`) |
-| `includeFonts` | boolean | `fonts` per page and `font` per word |
+| `includeFonts` | boolean | `fonts` per page and `font` per word (needs `textDetail` = `words`) |
 | `includeQuads` | boolean | `quads` per word (needs `textDetail` = `words`) |
 | `includeImages` | boolean | the `images` list per page |
 | `includeImageData` | boolean | `data` and `dataError` per image |
@@ -87,7 +87,7 @@ All keys are always present, so a reader knows which detail level is in the file
 | `rotation` | integer | always | `/Rotate`: 0, 90, 180 or 270 |
 | `error` | string | when the page could not be read | why the page is empty, see below |
 | `text` | string | `textDetail` is not `none` | the plain text of the page, equal to `ExtractText` with sorting by position |
-| `fonts` | array | `includeFonts` and the page has text | the fonts of the page, see below |
+| `fonts` | array | `includeFonts`, `textDetail` = `words` and the page has text | the fonts of the page, see below |
 | `blocks` | array | `textDetail` is `lines` or `words` and the page has text | the layout of the text, see below |
 | `images` | array | `includeImages` and the page has images | the image placements, see below |
 | `links` | array | the page has links | the link annotations |
@@ -121,7 +121,7 @@ A word refers to its font with `font`, an index into `fonts` of the same page. `
 - `lines` of a block and `segments` of a line are always present (possibly empty) at `textDetail` `lines` and `words`. `words` of a
   segment exist only at `textDetail` = `words`.
 - A word has `text`, `box`, `font?` and `quads?`. `quads` is a list of quads in user space (see Coordinates), present with
-  `includeQuads`; a word that wraps across lines has one quad per line.
+  `includeQuads`; a word has one quad (the layout merges the runs of a word, and a word never crosses a line).
 
 **Word indexes** count over the whole page depth first: blocks, then lines, then segments, then words, starting at 0. The index of a
 word is the number of words before it in that order. Word indexes only exist at `textDetail` = `words`.
@@ -151,7 +151,7 @@ Notes:
 
 - Images of **hidden optional content** layers (switched off) are listed as well: the list says what the page holds, not what is
   shown.
-- The image list is capped per page by the options of the exporter; placements beyond the cap are dropped.
+- The lists are capped per page, and a consumer cannot see that a list was cut (a `truncated` flag may come in a later minor version): `images` at 100 000 placements (`MaxImagesPerPage`), `shapes` at 100 000 (`MaxShapesPerPage`), and `links` at 10 000 annotations of the page (the core limit `DefaultMaxAnnotations`; links among the annotations beyond it are not listed). Placements and shapes beyond a cap are dropped, and a line in the log of the document says so. A value of 0 or less for `MaxImagesPerPage`, `MaxShapesPerPage` or `MaxImagePixels` means the default.
 - **Image data** only appears with `includeImageData`. `data` is written **at most once per `objectKey` in the document**: on the first
   placement of that `objectKey`, in the order of export, whose data could be read. Later placements with the same `objectKey` omit `data`
   (so a consumer finds the data of an image by `objectKey`, on the page where it first appears). When the data of a placement cannot be
@@ -173,7 +173,7 @@ centre lies in the link; present only at `textDetail` = `words` and when there a
 
 ### widgets[]
 
-`{fieldName, kind, value?, box}`: one per widget annotation on the page. `fieldName` is the fully qualified field name, `kind` as in
+`{fieldName, kind, value?, box}`: one per widget annotation on the page. `fieldName` is the fully qualified field name of the field the widget belongs to, equal to `fullName` of that field in `fields`, `kind` as in
 `fields`, `value` is omitted when empty.
 
 ### shapes[]
