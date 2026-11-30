@@ -15,6 +15,7 @@ uses
   Winapi.Windows,
 {$ELSE}
   Posix.Signal,
+  Posix.Stdio,
   Posix.Unistd,
 {$ENDIF}
   Pdf4D.Common.Defines,
