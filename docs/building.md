@@ -105,6 +105,20 @@ The Linux64 binary is built with msbuild on Windows and run in WSL. The script c
 - The test program runs the suite twice and compares the number of outstanding memory blocks before and after the second run, on every platform. A difference gives exit code 2. In Debug on Windows, `ReportMemoryLeaksOnShutdown` is also enabled.
 - Exit codes: 0 all passed, 1 test failure, 2 memory leak, 3 (FMX tests only) the memory check could not be trusted: FMX did not let go of its blocks in the batch of windows that the check expects (see "The FMX tests").
 
+## Results of the M4 test round
+
+The final round of milestone M4 (the content model, the image API and the JSON export), all in Release, every suite run twice by the test program:
+
+| Platform | Commit | Core | Skia | VCL | FMX | Leaks |
+|---|---|---|---|---|---|---|
+| Win32 | `d104d02` | 5650 | 292 | 117 | 138 | 0 |
+| Win64 | `63af680` plus a test-only change | 5650 | 292 | 117 | 138 | 0 |
+| Linux64 | `d104d02` | 5651 | 292 | n/a | n/a | 0 |
+
+- Every suite was green in both passes. The whole Win32 build, with all packages, demos and suites, took 1 h 04 min.
+- Linux64 had one intermittent linker failure: `ld.lld` could not open an object file whose name was garbled in the compiler's link list. A re-run linked cleanly; the cause was not found.
+- The export of the corpus (`tools\json\export-corpus.ps1`, Win64 Release): 214 files, 836 exports, 836 valid JSON files, 5 known unloadable files, 178 s, exit code 0.
+
 ## Adding source folders
 
 The test project's unit search path lists each folder under `src\` explicitly (Delphi has no wildcards). Add a new folder to `DCC_UnitSearchPath` in `tests\Pdf4D.Tests.dproj` and add new test units to `tests\Pdf4D.Tests.dpr`.
