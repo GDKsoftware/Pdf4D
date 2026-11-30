@@ -140,15 +140,43 @@ begin
 end;
 ```
 
-The JSON has `"producer": "Pdf4D 1.0.0"` (the constant `Pdf4DVersion` of `Pdf4D.Extract.Json`) and begins like this (indented, with the `fonts`, `words` and the other lists left out):
+The JSON has `"producer": "Pdf4D 1.0.0"` (the constant `Pdf4DVersion` of `Pdf4D.Common.Defines`) and begins like this (this is the real output of `pdf2json tests\corpus\generated\invoices\skia-draw.pdf --indent --pages 1-1`, shortened: `...` marks what is left out):
 
 ```json
 {
-  "schemaVersion": "1.0",
-  "producer": "Pdf4D 1.0.0",
-  "options": { "textDetail": "words", "includeFonts": true, "includeQuads": false, "includeImages": true, "includeImageData": false, ... },
-  "document": { "version": 1.4, "encrypted": false, "pageCount": 1, ... },
-  "pages": [ { "index": 0, "width": 595.28, "height": 841.89, "rotation": 0, "text": "Invoice 2026-0042\n...", ... } ]
+    "schemaVersion": "1.0",
+    "producer": "Pdf4D 1.0.0",
+    "options": {
+        "textDetail": "words",
+        "includeFonts": true,
+        "includeQuads": false,
+        "includeImages": false,
+        "includeImageData": false,
+        ...
+    },
+    "document": {
+        "version": 1.4,
+        "encrypted": false,
+        "permissions": { ... },
+        "info": {
+            "title": "Invoice INV-2031-0417",
+            "creator": "Pdf4D.InvoiceGen",
+            "producer": "Skia/PDF",
+            ...
+        },
+        "pageCount": 1
+    },
+    "pages": [
+        {
+            "index": 0,
+            "width": 595,
+            "height": 842,
+            "rotation": 0,
+            "text": "INVOICE Invoice number INV-2031-0417\nInvoice date 2031-03-14\n...",
+            "fonts": [ ... ],
+            "blocks": [ ... ]
+        }
+    ]
 }
 ```
 
@@ -168,7 +196,7 @@ pdf2json <input.pdf> [<output.json>] [--password <pw>] [--detail none|text|lines
          [--graphics] [--attachments] [--xmp] [--quads] [--indent] [--pages <from>-<to>]
 ```
 
-Without an output file the JSON goes to standard output. The page numbers are 1-based. The exit code is 0 when done, 1 for a wrong command line and 2 when the PDF cannot be read (the message is on standard error); a file is written under a temporary name and renamed when the export is complete. `tools\json\export-corpus.ps1` runs the demo over the test corpus and validates every result against the schema (`docs/building.md`).
+Without an output file the JSON goes to standard output as UTF-8 bytes, so redirect or pipe it (a console may show accents wrongly). The page numbers are 1-based. The exit code is 0 when done, 1 for a wrong command line and 2 when the PDF cannot be read (the message is on standard error); a file is written under a temporary name and renamed when the export is complete. `tools\json\export-corpus.ps1` runs the demo over the test corpus and validates every result against the schema (`docs/building.md`).
 
 ## Rendering
 

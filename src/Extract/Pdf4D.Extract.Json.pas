@@ -11,10 +11,6 @@ uses
   Pdf4D.Api.Document.Interfaces,
   Pdf4D.Extract.Content.Interfaces;
 
-const
-  // The version of the library; the JSON export names it in "producer"
-  Pdf4DVersion = '1.0.0';
-
 type
   TPdfJsonOptions = record
     Content: TPdfContentOptions;

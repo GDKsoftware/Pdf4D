@@ -59,6 +59,8 @@ type
   end;
 
 const
+  // The version of the library; the JSON export names it in "producer"
+  Pdf4DVersion = '1.0.0';
   DefaultMaxDecodedStreamSize: Int64 = 256 * 1024 * 1024;
   // Same limit as BaseParser.MAX_RECURSION_DEPTH in PDFBox
   DefaultMaxNestingDepth = 500;

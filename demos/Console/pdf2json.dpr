@@ -14,6 +14,7 @@ uses
 {$IFDEF MSWINDOWS}
   Winapi.Windows,
 {$ELSE}
+  Posix.Signal,
   Posix.Unistd,
 {$ENDIF}
   Pdf4D.Common.Defines,
@@ -33,8 +34,9 @@ const
     sLineBreak +
     'Usage: pdf2json <input.pdf> [<output.json>] [options]' + sLineBreak +
     sLineBreak +
-    'Without <output.json> the JSON goes to standard output. A file is written under a temporary name and renamed when' + sLineBreak +
-    'the export is complete, so a failed export leaves no new file and keeps an existing one as it was.' + sLineBreak +
+    'Without <output.json> the JSON goes to standard output as UTF-8 bytes: redirect or pipe it, a console may show accents wrongly.' + sLineBreak +
+    'A file is written under a temporary name and renamed when the export is complete, so a failed export leaves no new' + sLineBreak +
+    'file and keeps an existing one as it was.' + sLineBreak +
     sLineBreak +
     'Options:' + sLineBreak +
     '  --password <pw>          the password of an encrypted PDF' + sLineBreak +
@@ -246,6 +248,8 @@ begin
 {$IFDEF MSWINDOWS}
   Result := THandleStream.Create(GetStdHandle(STD_OUTPUT_HANDLE));
 {$ELSE}
+  // A closed pipe must give a write error (exit code 2), not end the process with SIGPIPE
+  signal(SIGPIPE, TSignalHandler(SIG_IGN));
   Result := THandleStream.Create(STDOUT_FILENO);
 {$ENDIF}
 end;
@@ -277,7 +281,8 @@ end;
 // leaves no half-written document; an existing output file stays as it was
 class procedure TPdf2JsonApplication.ExportToFile(const Document: IPdfDocument; const FileName: string; const Options: TPdfJsonOptions);
 begin
-  const TemporaryFile = FileName + TemporaryExtension;
+  // A name of its own, so that no other file is overwritten and two runs to the same output do not collide
+  const TemporaryFile = FileName + '.' + TPath.GetGUIDFileName(False) + TemporaryExtension;
   try
     const Output = TFileStream.Create(TemporaryFile, fmCreate);
     try
@@ -286,11 +291,16 @@ begin
       Output.Free;
     end;
 
-    if TFile.Exists(FileName) then
+    // The rename replaces an existing file in one step, so a failure keeps the old output
+{$IFDEF MSWINDOWS}
+    const IsReplaced = MoveFileEx(PChar(TemporaryFile), PChar(FileName), MOVEFILE_REPLACE_EXISTING);
+{$ELSE}
+    const IsReplaced = RenameFile(TemporaryFile, FileName);
+{$ENDIF}
+    if not IsReplaced then
     begin
-      TFile.Delete(FileName);
+      RaiseLastOSError;
     end;
-    TFile.Move(TemporaryFile, FileName);
   except
     DeleteQuietly(TemporaryFile);
     raise;
