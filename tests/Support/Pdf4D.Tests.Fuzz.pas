@@ -40,11 +40,13 @@ type
   // Render loads a document and draws its first pages at 36 DPI with the backend of TFuzzRendering, after the text layout of phase 1.
   // Viewer opens the document in a viewer session (with the recording backend of TFuzzViewing) and asks for the tiles, the text and a
   // search of its pages, as a viewer does.
+  // JsonExport loads the document and writes all of it as JSON with every option on, the image data included (the data path is the part
+  // that decodes).
   // The decoder kinds give the bytes to one decoder: a JPEG image, CCITT data, an ICC profile (parsed and used for a transform), the
   // program of a PostScript function (as the stream of a function of type 4), a Type 1 or a Type 2 charstring (with the subroutines of a
   // real font), and the bytes of a TrueType font whose outlines are all asked for.
   TFuzzWork = (Structure, Text, PageText, LimitedPageText, TightPageText, TrueTypeProgram, OpenTypeProgram, CffProgram, Type1Program, CMapProgram, FontClasses,
-               Render, Viewer, JpegDecoder, CcittDecoder, IccProfile, PostScriptFunction, Type1CharString, CffCharString, GlyphOutlines);
+               Render, Viewer, JsonExport, JpegDecoder, CcittDecoder, IccProfile, PostScriptFunction, Type1CharString, CffCharString, GlyphOutlines);
 
   TFuzzBackendFactory = reference to function: IPdfRenderBackend;
 
@@ -58,6 +60,12 @@ type
   // What the Viewer work does. The test project that has the viewer units sets it before it runs the work; the work raises when it is not
   // set (the Skia test project has no use for it).
   TFuzzViewing = record
+    class var Probe: TFuzzViewProbe;
+  end;
+
+  // What the JsonExport work does. The test project that has the JSON exporter sets it before it runs the work; the work raises when it
+  // is not set (the Skia test project has no use for it).
+  TFuzzJsonExporting = record
     class var Probe: TFuzzViewProbe;
   end;
 
@@ -284,6 +292,7 @@ type
     class procedure GlyphOutlines(const Bytes: TBytes); static;
     class procedure Render(const Bytes: TBytes); static;
     class procedure View(const Bytes: TBytes; const Password: string); static;
+    class procedure ExportJson(const Bytes: TBytes; const Password: string); static;
   end;
 
 { TFontProgramProbe }
@@ -769,6 +778,16 @@ begin
   TFuzzViewing.Probe(Bytes, Password);
 end;
 
+class procedure TDecoderProbe.ExportJson(const Bytes: TBytes; const Password: string);
+begin
+  if not Assigned(TFuzzJsonExporting.Probe) then
+  begin
+    raise EProgrammerNotFound.Create('TFuzzJsonExporting.Probe is not set');
+  end;
+
+  TFuzzJsonExporting.Probe(Bytes, Password);
+end;
+
 { TMutator }
 
 class procedure TMutator.Overwrite(var Bytes: TBytes);
@@ -930,6 +949,7 @@ begin
     TFuzzWork.FontClasses: TFontProgramProbe.FontClasses(FBytes);
     TFuzzWork.Render: TDecoderProbe.Render(FBytes);
     TFuzzWork.Viewer: TDecoderProbe.View(FBytes, FPassword);
+    TFuzzWork.JsonExport: TDecoderProbe.ExportJson(FBytes, FPassword);
     TFuzzWork.JpegDecoder: TDecoderProbe.Jpeg(FBytes);
     TFuzzWork.CcittDecoder: TDecoderProbe.Ccitt(FBytes);
     TFuzzWork.IccProfile: TDecoderProbe.Icc(FBytes);

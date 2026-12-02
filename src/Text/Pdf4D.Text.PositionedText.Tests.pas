@@ -91,6 +91,7 @@ begin
   Result.WordIndex := LineIndex;
   Result.WidthOfSpace := 3;
   Result.ActualTextSpan := 0;
+  Result.FontIndex := -1;
   Result.Quad := TPdfQuad.Create(TPointF.Create(Left, 0), TPointF.Create(Left + 10, 0), TPointF.Create(Left + 10, 10), TPointF.Create(Left, 10));
 end;
 
