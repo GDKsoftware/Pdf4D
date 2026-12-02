@@ -81,7 +81,6 @@ type
     function ButtonValue: string;
     function TextValue: string;
     function ChoiceValueAsString: string;
-    function Widgets: TArray<TCosDictionary>;
     function OnValueOfWidget(const Widget: TCosDictionary): string;
 
   public
@@ -99,6 +98,9 @@ type
     // False for another kind of field and when /V is missing or no dictionary (PDFBox gives null); a /V that is there but
     // is no dictionary is logged. The field owns the signature.
     function TryGetSignature(out Signature: TPDSignature): Boolean;
+
+    // Port of PDTerminalField.getWidgets: the kids that are dictionaries, or the field itself when it has no /Kids
+    function Widgets: TArray<TCosDictionary>;
 
     // Port of getValueAsString of the class of the kind: a text field gives the string (or the text of the stream) of /V,
     // a check box and a radio button the on value or Off, a combo box and a list box the values as Java prints a list ("[a, b]").

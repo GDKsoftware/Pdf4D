@@ -1,0 +1,246 @@
+{
+  "schemaVersion": "1.0",
+  "producer": "Pdf4D 1.0.0",
+  "options": {
+    "textDetail": "words",
+    "includeFonts": true,
+    "includeQuads": true,
+    "includeImages": true,
+    "includeImageData": true,
+    "includeGraphics": true,
+    "includeAttachmentData": true,
+    "includeXmp": true,
+    "startPage": 1,
+    "endPage": 2
+  },
+  "document": {
+    "version": 1.7,
+    "encrypted": true,
+    "permissions": {
+      "print": true,
+      "modify": false,
+      "extractContent": true,
+      "modifyAnnotations": false,
+      "fillInForm": true,
+      "extractForAccessibility": true,
+      "assembleDocument": false,
+      "printFaithful": true,
+      "ownerPermission": false,
+      "bits": -3904
+    },
+    "info": {
+      "title": "Invoice 2026-001",
+      "author": "GDK Software",
+      "subject": "Invoice",
+      "keywords": "invoice, example",
+      "creator": "Writer",
+      "producer": "Pdf4D",
+      "creationDate": "2026-03-01T09:30:00+01:00",
+      "modificationDate": "2026-03-01T08:30:00Z",
+      "custom": { "Department": "Finance" }
+    },
+    "xmp": "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/><?xpacket end=\"w\"?>",
+    "pageCount": 3,
+    "outline": [
+      {
+        "title": "Invoice",
+        "pageIndex": 0,
+        "children": [
+          { "title": "Lines", "pageIndex": 0 },
+          { "title": "Terms" }
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "name": "customer",
+        "fullName": "customer",
+        "kind": "nonTerminal",
+        "children": [
+          { "name": "name", "fullName": "customer.name", "kind": "text", "value": "Acme" },
+          { "name": "paid", "fullName": "customer.paid", "kind": "checkBox", "value": "Yes" },
+          { "name": "tags", "fullName": "customer.tags", "kind": "listBox", "values": ["a", "b"] }
+        ]
+      }
+    ],
+    "attachments": [
+      {
+        "fileName": "data.xml",
+        "description": "Structured invoice data",
+        "size": 5,
+        "mimeType": "text/xml",
+        "data": "PGE+PC9hPg=="
+      },
+      { "fileName": "notes.bin" }
+    ]
+  },
+  "pages": [
+    {
+      "index": 0,
+      "label": "i",
+      "width": 595.28,
+      "height": 841.89,
+      "rotation": 0,
+      "text": "Invoice 42\nSee the site",
+      "fonts": [
+        { "name": "Helvetica", "size": 12, "bold": false, "italic": false },
+        { "name": "Helvetica-Bold", "size": 18.5, "bold": true, "italic": false }
+      ],
+      "blocks": [
+        {
+          "text": "Invoice 42\nSee the site",
+          "box": { "left": 72, "top": 60, "width": 120.5, "height": 40 },
+          "lines": [
+            {
+              "text": "Invoice 42",
+              "box": { "left": 72, "top": 60, "width": 80, "height": 18.5 },
+              "segments": [
+                {
+                  "text": "Invoice 42",
+                  "box": { "left": 72, "top": 60, "width": 80, "height": 18.5 },
+                  "words": [
+                    {
+                      "text": "Invoice",
+                      "box": { "left": 72, "top": 60, "width": 50, "height": 18.5 },
+                      "font": 1,
+                      "quads": [[72, 781.89, 122, 781.89, 122, 763.39, 72, 763.39]]
+                    },
+                    { "text": "42", "box": { "left": 126, "top": 60, "width": 26, "height": 18.5 }, "font": 1 }
+                  ]
+                }
+              ]
+            },
+            {
+              "text": "See the site",
+              "box": { "left": 72, "top": 85, "width": 70, "height": 15 },
+              "segments": [
+                {
+                  "text": "See the site",
+                  "box": { "left": 72, "top": 85, "width": 70, "height": 15 },
+                  "words": [
+                    { "text": "See", "box": { "left": 72, "top": 85, "width": 20, "height": 15 }, "font": 0 },
+                    { "text": "the", "box": { "left": 96, "top": 85, "width": 18, "height": 15 } },
+                    { "text": "site", "box": { "left": 118, "top": 85, "width": 24, "height": 15 }, "font": 0 }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "box": { "left": 400, "top": 50, "width": 100, "height": 50 },
+          "matrix": [100, 0, 0, 50, 400, 741.89],
+          "pixelWidth": 200,
+          "pixelHeight": 100,
+          "bitsPerComponent": 8,
+          "componentCount": 3,
+          "colorSpace": "DeviceRGB",
+          "filters": ["DCTDecode"],
+          "stencil": false,
+          "hasMask": false,
+          "inline": false,
+          "objectKey": "12 0",
+          "data": { "mimeType": "image/jpeg", "base64": "/9j/2Q==", "width": 200, "height": 100, "downscaled": false }
+        },
+        {
+          "index": 1,
+          "box": { "left": 400, "top": 120, "width": 100, "height": 50 },
+          "matrix": [100, 0, 0, 50, 400, 671.89],
+          "pixelWidth": 200,
+          "pixelHeight": 100,
+          "bitsPerComponent": 8,
+          "componentCount": 3,
+          "colorSpace": "DeviceRGB",
+          "filters": ["DCTDecode"],
+          "stencil": false,
+          "hasMask": false,
+          "inline": false,
+          "objectKey": "12 0"
+        },
+        {
+          "index": 2,
+          "box": { "left": -10, "top": 700, "width": 40, "height": 40 },
+          "matrix": [40, 0, 0, 40, -10, 101.89],
+          "pixelWidth": 4,
+          "pixelHeight": 4,
+          "bitsPerComponent": 1,
+          "componentCount": 0,
+          "filters": [],
+          "stencil": true,
+          "hasMask": false,
+          "inline": true,
+          "dataError": "The image cannot be decoded"
+        },
+        {
+          "index": 3,
+          "box": { "left": 72, "top": 300, "width": 50, "height": 50 },
+          "matrix": [50, 0, 0, 50, 72, 491.89],
+          "pixelWidth": 64,
+          "pixelHeight": 64,
+          "bitsPerComponent": 8,
+          "componentCount": 0,
+          "filters": ["JPXDecode"],
+          "stencil": false,
+          "hasMask": false,
+          "inline": false,
+          "objectKey": "20 0",
+          "data": {
+            "mimeType": "application/octet-stream",
+            "base64": "AAAA",
+            "width": 64,
+            "height": 64,
+            "downscaled": false,
+            "rawFilter": "JPXDecode"
+          }
+        }
+      ],
+      "links": [
+        {
+          "kind": "uri",
+          "box": { "left": 96, "top": 85, "width": 46, "height": 15 },
+          "uri": "https://example.com/",
+          "words": [1, 2]
+        },
+        { "kind": "goTo", "box": { "left": 72, "top": 120, "width": 30, "height": 10 }, "targetPageIndex": 1 },
+        { "kind": "other", "box": { "left": 72, "top": 140, "width": 30, "height": 10 } }
+      ],
+      "widgets": [
+        {
+          "fieldName": "customer.name",
+          "kind": "text",
+          "value": "Acme",
+          "box": { "left": 72, "top": 200, "width": 150, "height": 20 }
+        },
+        { "fieldName": "customer.paid", "kind": "checkBox", "box": { "left": 72, "top": 230, "width": 12, "height": 12 } }
+      ],
+      "shapes": [
+        {
+          "kind": "line",
+          "box": { "left": 72, "top": 110, "width": 450, "height": 0 },
+          "from": { "x": 72, "y": 110 },
+          "to": { "x": 522, "y": 110 },
+          "stroked": true,
+          "filled": false,
+          "lineWidth": 0.5
+        },
+        {
+          "kind": "rectangle",
+          "box": { "left": 72, "top": 150, "width": 100, "height": 40 },
+          "stroked": true,
+          "filled": true,
+          "lineWidth": 1
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "width": 841.89,
+      "height": 595.28,
+      "rotation": 90,
+      "text": ""
+    }
+  ]
+}

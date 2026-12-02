@@ -11,6 +11,18 @@ uses
   Pdf4D.Common.Quad;
 
 type
+  // The font of a glyph, as far as a reader of the text needs it
+  TPdfGlyphFont = record
+    // The BaseFont without the ABCDEF+ subset prefix
+    Name: string;
+    // The size in points that the glyphs are drawn at: font size times the vertical scale of the text matrix and the CTM, rounded to 0.01
+    Size: Single;
+    // From /FontWeight of the font descriptor (600 or more) when it has one, else from ForceBold, else from the name (Bold, Black, Heavy)
+    Bold: Boolean;
+    // From the Italic flag and /ItalicAngle of the font descriptor (other than 0), else from the name (Italic, Oblique)
+    Italic: Boolean;
+  end;
+
   // The place of one glyph in the extracted text
   TPdfGlyphBox = record
     // 0-based
@@ -24,6 +36,8 @@ type
     WidthOfSpace: Single;
     // The number of the ActualText sequence that replaced the text of this glyph (the glyphs of one sequence share it), 0 when there is none
     ActualTextSpan: Integer;
+    // The index in TPdfPositionedText.Fonts, -1 when the font is unknown
+    FontIndex: Integer;
   end;
 
   // The part of a located range that lies on one page
@@ -48,6 +62,8 @@ type
     FText: string;
     FGlyphs: TArray<TPdfGlyphBox>;
     FCharToGlyph: TArray<Integer>;
+    FFonts: TArray<TPdfGlyphFont>;
+    FParagraphStarts: TArray<Integer>;
     // The glyph indices of every ActualText sequence, ascending
     FSpanGlyphs: TObjectDictionary<Integer, TList<Integer>>;
 
@@ -61,7 +77,9 @@ type
 
   public
     // CharToGlyph[I] is the glyph of character I (0-based), or -1 for a separator or a character without a quad
-    constructor Create(const Text: string; const Glyphs: TArray<TPdfGlyphBox>; const CharToGlyph: TArray<Integer>);
+    // Fonts are the distinct fonts of the glyphs (TPdfGlyphBox.FontIndex points into it). ParagraphStarts are 1-based positions in Text, ascending.
+    constructor Create(const Text: string; const Glyphs: TArray<TPdfGlyphBox>; const CharToGlyph: TArray<Integer>;
+                       const Fonts: TArray<TPdfGlyphFont> = nil; const ParagraphStarts: TArray<Integer> = nil);
     destructor Destroy; override;
 
     // The glyph of character Index (0-based), or -1
@@ -71,6 +89,10 @@ type
 
     property Text: string read FText;
     property Glyphs: TArray<TPdfGlyphBox> read FGlyphs;
+    // The distinct fonts, in order of first use
+    property Fonts: TArray<TPdfGlyphFont> read FFonts;
+    // The 1-based character positions in Text where a paragraph begins, ascending. The detection is heuristic, as in PDFBox.
+    property ParagraphStarts: TArray<Integer> read FParagraphStarts;
   end;
 
 implementation
@@ -80,12 +102,15 @@ uses
 
 { TPdfPositionedText }
 
-constructor TPdfPositionedText.Create(const Text: string; const Glyphs: TArray<TPdfGlyphBox>; const CharToGlyph: TArray<Integer>);
+constructor TPdfPositionedText.Create(const Text: string; const Glyphs: TArray<TPdfGlyphBox>; const CharToGlyph: TArray<Integer>;
+                                      const Fonts: TArray<TPdfGlyphFont>; const ParagraphStarts: TArray<Integer>);
 begin
   inherited Create;
   FText := Text;
   FGlyphs := Glyphs;
   FCharToGlyph := CharToGlyph;
+  FFonts := Fonts;
+  FParagraphStarts := ParagraphStarts;
   FSpanGlyphs := TObjectDictionary<Integer, TList<Integer>>.Create([doOwnsValues]);
   IndexSpans;
 end;

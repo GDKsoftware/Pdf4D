@@ -22,6 +22,8 @@ Milestone M3, phase 4 (the FMX components) is complete and tested on Win64: the 
 
 Milestone M3, phase 5 (the native rasterizer) is complete and tested on Win64, and its native tests also pass on Win32 and Linux64; the Skia, VCL and FMX suites on Win32, the Debug configuration, the installation of the design-time packages and the check on a real printer are still to be done (see `docs/building.md`). `TPdfNativeBackend`, a Delphi port of tiny-skia, draws through the same device interface as the Skia backend, needs no library next to the program and is what the viewers use when no backend is set. The 108 reference images of tiny-skia are reproduced byte for byte, and on Win64 631 corpus pages (at 72 and 150 DPI) are equal to the PDFBox renders within the same tolerances as for Skia. See "Rendering", and `docs/porting.md` for the deviations from tiny-skia.
 
+Milestone M4 (the content model, the image API and the JSON export) is in the package `Pdf4D.Extract`, see "Content and JSON export". It is tested on Win32, Win64 and Linux64 in the Release configuration; the build with Delphi 12 and the Debug configuration are still to be done (see `docs/building.md`).
+
 See also `coding-rules.md` and `docs/building.md`.
 
 ## Usage
@@ -124,6 +126,105 @@ order of the file, because there is no bidi pass. See `docs/porting.md`.
 Fonts that are not embedded are looked up among the standard 14 fonts (their metrics are part of the library), then among the fonts installed on the system (the font folders are scanned once, headers only, and nothing is written to disk). When no font matches, Pdf4D falls back to LiberationSans, which is part of the library, as PDFBox does.
 
 One page has a budget of operators and glyphs, so that a hostile file ends in bounded time. The defaults are large (10 million operators and 2 million glyphs); a caller who wants a shorter worst case lowers `MaxOperatorsPerPage` and `MaxGlyphsPerPage` in `TPdfLoadOptions` and passes it to `TPdfDocument.Load`. See `docs/porting.md` for all limits.
+
+## Content and JSON export
+
+`TPdfContent.Open` (package `Pdf4D.Extract`) reads a document into a model that a program can walk page by page: the text as blocks, lines, segments and words with their boxes, the fonts, the image placements, links, form widgets, simple graphics (lines and rectangles), and for the document as a whole its Info, outline, form fields and attachments. `TPdfJsonExporter.Export` writes the same model as JSON, following `docs/json-schema.md` (with a JSON Schema in `docs/pdf4d-content.schema.json`).
+
+```delphi
+uses
+  Pdf4D.Api.Document,
+  Pdf4D.Api.Document.Interfaces,
+  Pdf4D.Extract.Content,
+  Pdf4D.Extract.Content.Interfaces,
+  Pdf4D.Extract.Json,
+  System.Classes;
+
+begin
+  const Document = TPdfDocument.Load('invoice.pdf');
+
+  // The model, one page at a time (a page does not depend on the document and is freed when the loop moves on)
+  var Options := TPdfContentOptions.Default;
+  Options.TextDetail := TPdfTextDetail.Words;
+  Options.IncludeGraphics := True;
+  const Reader = TPdfContent.Open(Document, Options);
+  for var Page in Reader do
+  begin
+    Writeln(Page.Index, ': ', Length(Page.Blocks), ' blocks, ', Length(Page.Images), ' images');
+  end;
+
+  // The same as JSON, to a string or to a stream
+  var JsonOptions := TPdfJsonOptions.Default;
+  JsonOptions.Content := Options;
+  JsonOptions.Indented := True;
+  Writeln(TPdfJsonExporter.Export(Document, JsonOptions));
+
+  const Output = TFileStream.Create('invoice.json', fmCreate);
+  try
+    TPdfJsonExporter.Export(Document, Output, JsonOptions);
+  finally
+    Output.Free;
+  end;
+end;
+```
+
+The JSON has `"producer": "Pdf4D 1.0.0"` (the constant `Pdf4DVersion` of `Pdf4D.Common.Defines`) and begins like this (this is the real output of `pdf2json tests\corpus\generated\invoices\skia-draw.pdf --indent --pages 1-1`, shortened: `...` marks what is left out):
+
+```json
+{
+    "schemaVersion": "1.0",
+    "producer": "Pdf4D 1.0.0",
+    "options": {
+        "textDetail": "words",
+        "includeFonts": true,
+        "includeQuads": false,
+        "includeImages": false,
+        "includeImageData": false,
+        ...
+    },
+    "document": {
+        "version": 1.4,
+        "encrypted": false,
+        "permissions": { ... },
+        "info": {
+            "title": "Invoice INV-2031-0417",
+            "creator": "Pdf4D.InvoiceGen",
+            "producer": "Skia/PDF",
+            ...
+        },
+        "pageCount": 1
+    },
+    "pages": [
+        {
+            "index": 0,
+            "width": 595,
+            "height": 842,
+            "rotation": 0,
+            "text": "INVOICE Invoice number INV-2031-0417\nInvoice date 2031-03-14\n...",
+            "fonts": [ ... ],
+            "blocks": [ ... ]
+        }
+    ]
+}
+```
+
+Things to know:
+
+- Every line break in a text value is a line feed (`\n`), on every platform, also in an indented file. Numbers are rounded to 2 decimals. A date without an offset in the file is written with `Z`.
+- The export is written one page at a time. A page that cannot be read gets an entry with an `error` and the export goes on. When the export fails in another way (a write error, say), the exception reaches the caller and the stream holds an incomplete document that is not closed, so it does not parse: write to a temporary file and rename it afterwards, as the demo does.
+- The graphics are off by default (`IncludeGraphics`). A shape is a straight line or a rectangle; curves and Type 3 glyph paths are not listed. The quads are off by default as well (`IncludeQuads`, in PDF user space).
+- A link lists the indexes of the words whose centre lies in the link (at text detail `words`).
+- A form widget without `/P` is placed through the `/Annots` of the pages; a widget that no page lists is left out.
+- Image data (`IncludeImageData`) is base64, written on the first placement of an `objectKey` whose data could be read, and on every inline image; later placements of the same image have no `data`. PNG data is straight (not premultiplied) alpha. A placement whose data cannot be read has a `dataError`, and a later placement of the same image tries again, so a heavily reused image that cannot be decoded is decoded again for every page. `IPdfPageImages.GetAllData` decodes the images; `Images` only lists the placements.
+
+The demo `demos\Console\pdf2json.dproj` is the command line version:
+
+```
+pdf2json <input.pdf> [<output.json>] [--password <pw>] [--detail none|text|lines|words] [--images] [--image-data]
+         [--graphics] [--attachments] [--xmp] [--quads] [--indent] [--pages <from>-<to>]
+```
+
+Without an output file the JSON goes to standard output as UTF-8 bytes, so redirect or pipe it (a console may show accents wrongly). The page numbers are 1-based. The exit code is 0 when done, 1 for a wrong command line and 2 when the PDF cannot be read (the message is on standard error); a file is written under a temporary name and renamed when the export is complete. `tools\json\export-corpus.ps1` runs the demo over the test corpus and validates every result against the schema (`docs/building.md`).
 
 ## Rendering
 
@@ -273,7 +374,7 @@ class and message.
 ./build.ps1 -Platform All
 ```
 
-The script builds the packages, compiles the demo (Windows only) and builds and runs the three test projects (`tests/Pdf4D.Tests.dproj` without Skia, `tests/Skia/Pdf4D.Skia.Tests.dproj` with it, `tests/Vcl/Pdf4D.Vcl.Tests.dproj` for the VCL components on Windows); see `docs/building.md`.
+The script builds the packages, compiles the demos (the console demo `pdf2json` on every platform, the VCL and FMX demos on Windows only) and builds and runs the three test projects (`tests/Pdf4D.Tests.dproj` without Skia, `tests/Skia/Pdf4D.Skia.Tests.dproj` with it, `tests/Vcl/Pdf4D.Vcl.Tests.dproj` for the VCL components on Windows); see `docs/building.md`.
 
 ## License
 

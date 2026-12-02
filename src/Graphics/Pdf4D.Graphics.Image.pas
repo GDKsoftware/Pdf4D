@@ -29,6 +29,7 @@ type
     FParameters: TCosDictionary;
     FResources: TPDResources;
     FColorSpace: TPDColorSpace;
+    FLastError: string;
 
     function Lookup(const Name: string; out Value: TCosBase): Boolean;
     function BooleanOf(const Name: string): Boolean;
@@ -78,10 +79,19 @@ type
     // or does not fit
     function Decode: TArray<Single>;
     function HasMaskOrSMask: Boolean; virtual;
+    // The names in /Filter (/F in an inline image) as written, in order; empty without a filter
+    function FilterChain: TArray<string>;
+    // The stream data with every filter before DCTDecode, JPXDecode or JBIG2Decode undone, and the canonical name of that filter.
+    // False unless that filter is the last one of the image, and when a filter before it fails (logged, see LastError).
+    function TryGetEncodedData(out Data: TBytes; out Filter: string): Boolean;
+    // The text of the last error that this image logged since it was made, empty when it logged none
+    property LastError: string read FLastError;
 
     // getImage: RGBA with /Mask and /SMask applied, premultiplied. Subsampled (every Nth pixel, like the subsampling of PDFBox) when
     // Width * Height exceeds MaxImagePixels, with a log line. Caller owns it. False when the image cannot be decoded (logged).
-    function TryGetImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean; virtual;
+    function TryGetImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean;
+    // The same image with straight (not premultiplied) alpha, so that no colour is lost where it is nearly transparent
+    function TryGetStraightImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean; virtual;
     // getStencilImage as a mask: alpha 255 where the stencil paints, 0 where it does not, colour 0. Caller owns it. False when the
     // image is no stencil or cannot be decoded (logged).
     function TryGetStencilMask(const MaxImagePixels: Int64; out Mask: TPdfBitmap): Boolean;
@@ -95,6 +105,7 @@ type
 
     // The soft mask and the mask of PDFBox are images of their own, with no resources: their colour space is DeviceGray
     class function CreateMask(const Stream: TCosStream; const Parent: TPDResources): TPDImageXObject; static;
+    // RGBA with /Mask and /SMask applied, straight alpha
     function BuildImage(const MaxImagePixels: Int64): TPdfBitmap;
     function TryExtractMatte(const SoftMask: TPDImageXObject; out Matte: TArray<Single>): Boolean;
     procedure ApplyMask(var Image: TPdfBitmap; const Mask: TPdfBitmap; const InterpolateMask, IsSoft: Boolean; const Matte: TArray<Single>);
@@ -111,7 +122,7 @@ type
     function HasMaskOrSMask: Boolean; override;
     // PDImageXObject.getOptionalContent: /OC when it is a dictionary
     function TryGetOptionalContent(out Value: TCosDictionary): Boolean;
-    function TryGetImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean; override;
+    function TryGetStraightImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean; override;
   end;
 
   // PDInlineImage: the parameters of the BI operator (with the abbreviated keys) and the data between ID and EI
@@ -238,6 +249,7 @@ end;
 
 procedure TPDImage.LogError(const Fmt: string; const Args: array of const);
 begin
+  FLastError := Format(Fmt, Args);
   const Target = Log;
   if Assigned(Target) then
   begin
@@ -385,6 +397,71 @@ begin
     raise EPdfUnsupportedFeatureException.Create(Jbig2NotInstalled);
   end;
   raise EPdfUnsupportedFeatureException.CreateFmt(UnsupportedImageFilter, [FilterName]);
+end;
+
+function TPDImage.FilterChain: TArray<string>;
+begin
+  Result := nil;
+  var Value: TCosBase;
+  if not Lookup(TCosNames.Filter, Value) then
+  begin
+    Exit;
+  end;
+
+  if Value is TCosName then
+  begin
+    Result := [TCosName(Value).Name];
+    Exit;
+  end;
+
+  if Value is TCosArray then
+  begin
+    const Items = TCosArray(Value);
+    for var Index := 0 to Items.Count - 1 do
+    begin
+      const Item = Items.GetObject(Index);
+      if Item is TCosName then
+      begin
+        Result := Result + [TCosName(Item).Name];
+      end;
+    end;
+  end;
+end;
+
+function TPDImage.TryGetEncodedData(out Data: TBytes; out Filter: string): Boolean;
+begin
+  Data := nil;
+  Filter := '';
+  Result := False;
+  try
+    var Remaining: TArray<string>;
+    const Decoded = DecodeSamples(Remaining);
+    if Length(Remaining) = 0 then
+    begin
+      Exit;
+    end;
+
+    const CanonicalName = TFilterFactory.CanonicalName(Remaining[0]);
+    const IsEncoded = ((CanonicalName = TCosNames.DCTDecode) or (CanonicalName = TCosNames.JPXDecode) or (CanonicalName = TCosNames.JBIG2Decode));
+    const IsLast = (Length(Remaining) = 1);
+    if IsEncoded and IsLast then
+    begin
+      Data := Decoded;
+      Filter := CanonicalName;
+      Result := True;
+    end;
+  except
+    on Error: Exception do
+    begin
+      if not IsRecoverable(Error) then
+      begin
+        raise;
+      end;
+      Data := nil;
+      Filter := '';
+      LogError('The data of the image cannot be read: %s', [Error.Message]);
+    end;
+  end;
 end;
 
 function TPDImage.FilterCount: Integer;
@@ -537,6 +614,15 @@ end;
 
 function TPDImage.TryGetImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean;
 begin
+  Result := TryGetStraightImage(MaxImagePixels, Bitmap);
+  if Result then
+  begin
+    TSampledImageReader.Premultiply(Bitmap);
+  end;
+end;
+
+function TPDImage.TryGetStraightImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean;
+begin
   Bitmap := nil;
   try
     const Subsampling = SubsamplingFor(MaxImagePixels);
@@ -545,7 +631,6 @@ begin
       LogWarning('Image of %d x %d pixels is subsampled by %d to fit the limit of %d pixels', [Width, Height, Subsampling, MaxImagePixels]);
     end;
     Bitmap := ReadStraightRgb(Subsampling, True);
-    TSampledImageReader.Premultiply(Bitmap);
     Result := True;
   except
     on Error: Exception do
@@ -885,7 +970,6 @@ begin
           MaskBitmap.Free;
         end;
       end;
-      TSampledImageReader.Premultiply(Result);
     except
       Result.Free;
       raise;
@@ -896,7 +980,7 @@ begin
   end;
 end;
 
-function TPDImageXObject.TryGetImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean;
+function TPDImageXObject.TryGetStraightImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean;
 begin
   Bitmap := nil;
   try

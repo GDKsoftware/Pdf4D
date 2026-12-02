@@ -21,7 +21,8 @@ uses
   Pdf4D.Cos.Document,
   Pdf4D.Cos.Dictionary,
   Pdf4D.Encryption.AccessPermission,
-  Pdf4D.Model.Document;
+  Pdf4D.Model.Document,
+  Pdf4D.Text.PositionedText;
 
 type
   TPdfDocument = class(TInterfacedObject, IPdfDocument, IPdfDocumentModel)
@@ -63,6 +64,7 @@ type
     // The document of the model layer, for code that needs more than the interfaces give (the acceptance test that
     // compares with PDFBox reads the same objects PDFBox reads). Like CosDocument, it is valid as long as this document is.
     function ModelDocument: TPDDocument;
+    function ExtractPositioned(const Options: TPdfTextOptions): TPdfPositionedText;
   end;
 
 implementation
@@ -499,6 +501,11 @@ end;
 function TPdfDocument.ModelDocument: TPDDocument;
 begin
   Result := FHandle.Document;
+end;
+
+function TPdfDocument.ExtractPositioned(const Options: TPdfTextOptions): TPdfPositionedText;
+begin
+  Result := FHandle.ExtractPositioned(Options);
 end;
 
 end.
