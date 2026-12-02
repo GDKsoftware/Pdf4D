@@ -14,7 +14,8 @@ uses
   System.Generics.Collections,
   Pdf4D.Common.Log,
   Pdf4D.Cos.Base,
-  Pdf4D.Cos.Dictionary;
+  Pdf4D.Cos.Dictionary,
+  Pdf4D.Model.Signature;
 
 type
   {$SCOPEDENUMS ON}
@@ -53,6 +54,8 @@ type
     FDepth: Integer;
     FChildren: TArray<TPDField>;
     FChildrenBuilt: Boolean;
+    FSignature: TPDSignature;
+    FSignatureRead: Boolean;
 
     constructor Create(const Pool: TPDFieldPool; const Dictionary: TCosDictionary; const Parent: TPDField; const Kind: TPdfFieldKind);
 
@@ -82,6 +85,8 @@ type
     function OnValueOfWidget(const Widget: TCosDictionary): string;
 
   public
+    destructor Destroy; override;
+
     // Port of PDFieldFactory.createField. False when the dictionary is no field (PDFBox gives null). The pool owns the
     // new field. Parent is nil for a field of the form itself.
     class function TryCreate(const Pool: TPDFieldPool; const Dictionary: TCosDictionary; const Parent: TPDField; out Field: TPDField): Boolean; static;
@@ -89,6 +94,11 @@ type
     // Port of PDField.getFullyQualifiedName: the partial names of the field and its parents joined with a dot. False when
     // none of them has a name (PDFBox gives null).
     function TryGetFullyQualifiedName(out Name: string): Boolean;
+
+    // Port of PDSignatureField.getSignature (getValue): the dictionary of the own /V of a signature field, not inherited.
+    // False for another kind of field and when /V is missing or no dictionary (PDFBox gives null); a /V that is there but
+    // is no dictionary is logged. The field owns the signature.
+    function TryGetSignature(out Signature: TPDSignature): Boolean;
 
     // Port of getValueAsString of the class of the kind: a text field gives the string (or the text of the stream) of /V,
     // a check box and a radio button the on value or Off, a combo box and a list box the values as Java prints a list ("[a, b]").
@@ -180,6 +190,12 @@ begin
   begin
     FDepth := Parent.Depth + 1;
   end;
+end;
+
+destructor TPDField.Destroy;
+begin
+  FSignature.Free;
+  inherited;
 end;
 
 class function TPDField.TryCreate(const Pool: TPDFieldPool; const Dictionary: TCosDictionary; const Parent: TPDField;
@@ -425,6 +441,32 @@ begin
   finally
     Parts.Free;
   end;
+end;
+
+function TPDField.TryGetSignature(out Signature: TPDSignature): Boolean;
+begin
+  if not FSignatureRead then
+  begin
+    FSignatureRead := True;
+    if FKind = TPdfFieldKind.Signature then
+    begin
+      var Value: TCosBase;
+      if FDictionary.TryGetDictionaryObject(TCosNames.V, Value) then
+      begin
+        if Value is TCosDictionary then
+        begin
+          FSignature := TPDSignature.Create(TCosDictionary(Value), FPool.Log);
+        end
+        else if Assigned(FPool.Log) then
+        begin
+          FPool.Log.Warning('The /V of signature field ''%s'' is no dictionary, the field counts as not signed', [FullyQualifiedName]);
+        end;
+      end;
+    end;
+  end;
+
+  Signature := FSignature;
+  Result := Assigned(FSignature);
 end;
 
 function TPDField.FullyQualifiedName: string;

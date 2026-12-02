@@ -90,6 +90,8 @@
         <DCCReference Include="..\src\Api\Pdf4D.Api.Document.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.DocumentModel.Interfaces.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.DocumentHandle.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Signature.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Signature.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.Field.Interfaces.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.Field.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.GuardedWriter.pas"/>
@@ -219,6 +221,7 @@
         <DCCReference Include="..\src\Model\Pdf4D.Model.DocumentInformation.pas"/>
         <DCCReference Include="..\src\Model\Pdf4D.Model.EmbeddedFile.pas"/>
         <DCCReference Include="..\src\Model\Pdf4D.Model.ExtendedGraphicsState.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Signature.pas"/>
         <DCCReference Include="..\src\Model\Pdf4D.Model.Field.pas"/>
         <DCCReference Include="..\src\Model\Pdf4D.Model.FormXObject.pas"/>
         <DCCReference Include="..\src\Model\Pdf4D.Model.MarkedContent.pas"/>

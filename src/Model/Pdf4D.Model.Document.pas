@@ -18,7 +18,9 @@ uses
   Pdf4D.Model.DocumentContext,
   Pdf4D.Model.DocumentInformation,
   Pdf4D.Model.EmbeddedFile,
-  Pdf4D.Model.PageTree;
+  Pdf4D.Model.Field,
+  Pdf4D.Model.PageTree,
+  Pdf4D.Model.Signature;
 
 type
   // A loaded document. It owns the TCosDocument and, through it, the source stream when asked to. Everything that it
@@ -56,6 +58,14 @@ type
     // stream. The document owns them. Raises EPdfParseException when the tree has a bad key or value.
     function GetEmbeddedFiles: TArray<TPDEmbeddedFile>;
 
+    // Port of getSignatureFields: the signature fields of the field tree of the form (TPDAcroForm.GetFieldTree), in that
+    // order. Empty when there is no form. The form owns the fields.
+    function GetSignatureFields: TArray<TPDField>;
+
+    // Port of getSignatureDictionaries: the /V dictionary of each signature field that has one, in the order of
+    // GetSignatureFields. The fields own the signatures.
+    function GetSignatureDictionaries: TArray<TPDSignature>;
+
     property CosDocument: TCosDocument read FCosDocument;
     // Shared by the catalog, the page tree and the pages. The document owns it and frees it before the TCosDocument.
     property Context: TPDDocumentContext read FContext;
@@ -74,6 +84,7 @@ implementation
 uses
   System.Math,
   Pdf4D.Cos.Names,
+  Pdf4D.Model.AcroForm,
   Pdf4D.Model.NameTree,
   Pdf4D.Parser.Pdf;
 
@@ -176,6 +187,48 @@ begin
   for var Index := 0 to FEmbeddedFiles.Count - 1 do
   begin
     Result[Index] := FEmbeddedFiles[Index];
+  end;
+end;
+
+function TPDDocument.GetSignatureFields: TArray<TPDField>;
+begin
+  Result := nil;
+  var Form: TPDAcroForm;
+  if not Catalog.TryGetAcroForm(Form) then
+  begin
+    Exit;
+  end;
+
+  const Found = TList<TPDField>.Create;
+  try
+    for var Field in Form.GetFieldTree do
+    begin
+      if Field.Kind = TPdfFieldKind.Signature then
+      begin
+        Found.Add(Field);
+      end;
+    end;
+    Result := Found.ToArray;
+  finally
+    Found.Free;
+  end;
+end;
+
+function TPDDocument.GetSignatureDictionaries: TArray<TPDSignature>;
+begin
+  const Found = TList<TPDSignature>.Create;
+  try
+    for var Field in GetSignatureFields do
+    begin
+      var Signature: TPDSignature;
+      if Field.TryGetSignature(Signature) then
+      begin
+        Found.Add(Signature);
+      end;
+    end;
+    Result := Found.ToArray;
+  finally
+    Found.Free;
   end;
 end;
 

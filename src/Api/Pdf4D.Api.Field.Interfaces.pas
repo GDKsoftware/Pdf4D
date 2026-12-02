@@ -5,6 +5,7 @@ unit Pdf4D.Api.Field.Interfaces;
 interface
 
 uses
+  Pdf4D.Api.Signature.Interfaces,
   Pdf4D.Model.Field;
 
 type
@@ -27,6 +28,9 @@ type
     // The /V of a choice field as separate values
     function Values: TArray<string>;
     function Children: TArray<IPdfField>;
+    // The signature dictionary (/V) of a signed signature field. Nil for another kind of field and for a signature field
+    // that is not signed (no /V, or a /V that is no dictionary).
+    function Signature: IPdfSignature;
   end;
 
 implementation

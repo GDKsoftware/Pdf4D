@@ -11,6 +11,7 @@ uses
   Pdf4D.Api.Field.Interfaces,
   Pdf4D.Api.Outline.Interfaces,
   Pdf4D.Api.Page.Interfaces,
+  Pdf4D.Api.Signature.Interfaces,
   Pdf4D.Api.TextLayout.Interfaces,
   Pdf4D.Api.TextOptions,
   Pdf4D.Cos.Document;
@@ -56,8 +57,8 @@ type
     function TryGetValue(const Key: string; out Value: string): Boolean;
   end;
 
-  // A loaded document. It lives as long as any interface that came from it: a page, an outline item, a field or an
-  // attachment keeps it alive, also when the IPdfDocument itself is released.
+  // A loaded document. It lives as long as any interface that came from it: a page, an outline item, a field, a
+  // signature or an attachment keeps it alive, also when the IPdfDocument itself is released.
   //
   // Input problems (the file, its content) raise EPdfException descendants; invalid arguments raise EArgument* exceptions: an
   // index outside the pages raises EArgumentOutOfRangeException, and a bookmark of another document or one that this library
@@ -83,6 +84,10 @@ type
     // The fields of the form itself, empty when there is no form
     function Fields: TArray<IPdfField>;
     function Attachments: TArray<IPdfAttachment>;
+    // Port of PDDocument.getSignatureDictionaries: the signature dictionary (/V) of every signature field of the form that
+    // has one, in the order of the field tree. Empty when the document is not signed or has no form. A document is signed
+    // when this is not empty. Nothing is verified, see IPdfSignature.
+    function Signatures: TArray<IPdfSignature>;
 
     // The text of all pages with the default options, as PDFBox's PDFTextStripper writes it, except that right-to-left text
     // comes in the order of the file (there is no bidi pass, see docs/porting.md)

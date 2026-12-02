@@ -8,6 +8,7 @@ uses
   System.SysUtils,
   Pdf4D.Api.DocumentHandle,
   Pdf4D.Api.Field.Interfaces,
+  Pdf4D.Api.Signature.Interfaces,
   Pdf4D.Model.Field;
 
 type
@@ -30,12 +31,15 @@ type
     function Value: string;
     function Values: TArray<string>;
     function Children: TArray<IPdfField>;
+    function Signature: IPdfSignature;
   end;
 
 implementation
 
 uses
-  Pdf4D.Common.Defines;
+  Pdf4D.Api.Signature,
+  Pdf4D.Common.Defines,
+  Pdf4D.Model.Signature;
 
 { TPdfField }
 
@@ -109,6 +113,24 @@ begin
     on Failure: EPdfException do
     begin
       LogFailure('the children', Failure);
+      Result := nil;
+    end;
+  end;
+end;
+
+function TPdfField.Signature: IPdfSignature;
+begin
+  Result := nil;
+  try
+    var Model: TPDSignature;
+    if FField.TryGetSignature(Model) then
+    begin
+      Result := TPdfSignature.Create(FHandle, Model);
+    end;
+  except
+    on Failure: EPdfException do
+    begin
+      LogFailure('the signature', Failure);
       Result := nil;
     end;
   end;

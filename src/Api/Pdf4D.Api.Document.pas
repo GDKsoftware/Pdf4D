@@ -14,6 +14,7 @@ uses
   Pdf4D.Api.Field.Interfaces,
   Pdf4D.Api.Outline.Interfaces,
   Pdf4D.Api.Page.Interfaces,
+  Pdf4D.Api.Signature.Interfaces,
   Pdf4D.Api.TextLayout.Interfaces,
   Pdf4D.Api.TextOptions,
   Pdf4D.Common.Defines,
@@ -51,6 +52,7 @@ type
     function Outline: TArray<IPdfOutlineItem>;
     function Fields: TArray<IPdfField>;
     function Attachments: TArray<IPdfAttachment>;
+    function Signatures: TArray<IPdfSignature>;
     function CosDocument: TCosDocument;
     function ExtractText: string; overload;
     function ExtractText(const Options: TPdfTextOptions): string; overload;
@@ -70,6 +72,7 @@ uses
   Pdf4D.Api.Field,
   Pdf4D.Api.OutlineItem,
   Pdf4D.Api.Page,
+  Pdf4D.Api.Signature,
   Pdf4D.Api.TextLayout,
   Pdf4D.Model.AcroForm,
   Pdf4D.Model.Outline,
@@ -441,6 +444,20 @@ end;
 function TPdfDocument.Attachments: TArray<IPdfAttachment>;
 begin
   Result := TPdfAttachment.Wrap(FHandle, FHandle.Document.GetEmbeddedFiles);
+end;
+
+// Like Fields: a form whose field tree cannot be made gives no signatures
+function TPdfDocument.Signatures: TArray<IPdfSignature>;
+begin
+  try
+    Result := TPdfSignature.Wrap(FHandle, FHandle.Document.GetSignatureDictionaries);
+  except
+    on Failure: EPdfException do
+    begin
+      FHandle.Log.Error('The signatures of the form cannot be listed: %s', [Failure.Message]);
+      Result := nil;
+    end;
+  end;
 end;
 
 function TPdfDocument.CosDocument: TCosDocument;

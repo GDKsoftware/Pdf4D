@@ -156,6 +156,7 @@ uses
   Pdf4D.Api.Field.Interfaces,
   Pdf4D.Api.Outline.Interfaces,
   Pdf4D.Api.Page.Interfaces,
+  Pdf4D.Api.Signature.Interfaces,
   Pdf4D.Api.TextLayout.Interfaces,
   Pdf4D.Api.TextOptions,
   Pdf4D.Common.Defines,
@@ -177,6 +178,7 @@ type
     function Outline: TArray<IPdfOutlineItem>;
     function Fields: TArray<IPdfField>;
     function Attachments: TArray<IPdfAttachment>;
+    function Signatures: TArray<IPdfSignature>;
     function ExtractText: string; overload;
     function ExtractText(const Options: TPdfTextOptions): string; overload;
     procedure WriteText(const Writer: TTextWriter; const Options: TPdfTextOptions);
@@ -333,6 +335,11 @@ begin
 end;
 
 function TUnrelatedDocument.Attachments: TArray<IPdfAttachment>;
+begin
+  Result := nil;
+end;
+
+function TUnrelatedDocument.Signatures: TArray<IPdfSignature>;
 begin
   Result := nil;
 end;

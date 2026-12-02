@@ -53,6 +53,34 @@ The interfaces keep the document alive: a page, an outline item, a field or an a
 opened or parsed raises an `EPdfException` descendant. `CosDocument` and the `CosObject` functions give access to the
 inner layer; what they return is valid only while an interface of the document is alive.
 
+## Signatures
+
+```delphi
+uses
+  Pdf4D.Api.Document,
+  Pdf4D.Api.Document.Interfaces,
+  Pdf4D.Api.Signature.Interfaces;
+
+begin
+  const Document = TPdfDocument.Load('contract.pdf');
+  const Signatures = Document.Signatures;
+  Writeln('Signed: ', Length(Signatures) > 0);
+
+  for var Signature in Signatures do
+  begin
+    Write(Signature.Name, ', ', Signature.Reason, ', ', Signature.SubFilter);
+    if Signature.HasSignDate then
+      Write(', ', DateTimeToStr(Signature.SignDate));
+    // False when the file was changed (an incremental update) after this signature
+    Writeln(', covers the whole file: ', Signature.CoversWholeDocument);
+  end;
+end;
+```
+
+`Signatures` gives the signature dictionary (`/V`) of every signature field of the form that has one, in the order of the field tree, like `PDDocument.getSignatureDictionaries` of PDFBox; `IPdfField.Signature` gives the one of a single field and is nil for a field of another kind and for a signature field that is not signed. A document is signed when `Signatures` is not empty. This works the same for encrypted files, files with object streams and xref streams and files with incremental updates. A signature dictionary that is not the value of a field (for example the usage rights signature of `/Perms`) is not listed, as in PDFBox.
+
+`Contents` gives the bytes of `/Contents` as the file holds them (an encrypted document does not encrypt them), `ByteRange` the signed ranges of the file, and `CoversWholeDocument` whether these ranges start at 0 and end at the end of the file. Nothing is verified: there is no check of the certificate, the hash or the CMS object, as in PDFBox core. Broken signature data is logged and gives empty values, it does not raise.
+
 ## Extracting text
 
 ```delphi
