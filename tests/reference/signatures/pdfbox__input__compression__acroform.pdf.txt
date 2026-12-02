@@ -1,0 +1,3 @@
+file: corpus/pdfbox/input/compression/acroform.pdf
+unsigned: Signature
+signed: 0
