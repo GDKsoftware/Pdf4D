@@ -1,0 +1,3 @@
+file: corpus/pdfbox/org/apache/pdfbox/pdmodel/interactive/form/AcroFormsBasicFields.pdf
+unsigned: Signature
+signed: 0

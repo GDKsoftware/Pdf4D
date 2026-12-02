@@ -91,6 +91,11 @@ import org.apache.pdfbox.pdmodel.interactive.form.PDPushButton;
 import org.apache.pdfbox.pdmodel.interactive.form.PDRadioButton;
 import org.apache.pdfbox.pdmodel.interactive.form.PDSignatureField;
 import org.apache.pdfbox.pdmodel.interactive.form.PDTextField;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
+import org.apache.pdfbox.pdmodel.interactive.digitalsignature.PDSignature;
+import org.apache.pdfbox.pdmodel.interactive.digitalsignature.SignatureOptions;
+import org.apache.pdfbox.pdfwriter.compress.CompressParameters;
+import org.apache.pdfbox.util.DateConverter;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 
@@ -101,6 +106,8 @@ import org.apache.pdfbox.text.TextPosition;
  *   java -cp lib/pdfbox-app-3.0.8.jar Pdf4DOracle.java dump    file.pdf [password]
  *   java -cp lib/pdfbox-app-3.0.8.jar Pdf4DOracle.java --prepare out.pdf
  *   java -cp lib/pdfbox-app-3.0.8.jar Pdf4DOracle.java --encrypt in.pdf out.pdf user owner alg [--nometa]
+ *   java -cp lib/pdfbox-app-3.0.8.jar Pdf4DOracle.java --make-signed outdir
+ *   java -cp lib/pdfbox-app-3.0.8.jar Pdf4DOracle.java signatures file.pdf [password]
  *   java -cp lib/pdfbox-app-3.0.8.jar Pdf4DOracle.java text    file.pdf [password]
  *   java -cp lib/pdfbox-app-3.0.8.jar Pdf4DOracle.java positions file.pdf [password]
  *   java -cp lib/pdfbox-app-3.0.8.jar Pdf4DOracle.java make-render-tests ccitt outdir tifdir
@@ -201,6 +208,14 @@ public class Pdf4DOracle
             else if (args.length >= 2 && args[0].equals("--prepare"))
             {
                 prepareBase(new File(args[1]));
+            }
+            else if (args.length >= 2 && args[0].equals("--make-signed"))
+            {
+                makeSigned(new File(args[1]));
+            }
+            else if (args.length >= 2 && args[0].equals("signatures"))
+            {
+                out.print(signatures(new File(args[1]), args.length > 2 ? args[2] : ""));
             }
             else if (args.length >= 6 && args[0].equals("--encrypt"))
             {
@@ -2175,5 +2190,195 @@ public class Pdf4DOracle
         {
             dictionary.setItem(name, functionArray(text));
         }
+    }
+
+    // ------------------------------------------------------------------ signatures
+
+    /**
+     * Writes the signed test files of tests/reference/signatures/pdf. The signature is no real CMS object: the
+     * SignatureInterface gives a fixed text and the SHA-256 of the signed bytes, because the read side does not verify.
+     *   unsigned-field.pdf        a signature field without /V
+     *   signed.pdf                one signature, classic xref table, the signature covers the whole file
+     *   signed-compressed.pdf     the base is saved with object streams and an xref stream, then signed
+     *   signed-then-updated.pdf   signed.pdf with an incremental update of /Info after the signature
+     *   signed-twice.pdf          signed.pdf signed a second time: the first signature no longer covers the file
+     *   signed-encrypted.pdf      AES-128 with an empty user password, then signed
+     */
+    static void makeSigned(File dir) throws IOException
+    {
+        dir.mkdirs();
+        File work = new File(dir, "work");
+        work.mkdirs();
+        try
+        {
+            File plain = new File(work, "plain.pdf");
+            File plainCompressed = new File(work, "plain-compressed.pdf");
+            File plainEncrypted = new File(work, "plain-encrypted.pdf");
+            makeSignatureBase(plain, false, false);
+            makeSignatureBase(plainCompressed, true, false);
+            makeSignatureBase(new File(dir, "unsigned-field.pdf"), false, true);
+            encrypt(plain, plainEncrypted, "", "owner", "aes-128", false);
+
+            File signed = new File(dir, "signed.pdf");
+            sign(plain, "", signed, "First signer", 1);
+            sign(plainCompressed, "", new File(dir, "signed-compressed.pdf"), "Compressed signer", 2);
+            sign(plainEncrypted, "", new File(dir, "signed-encrypted.pdf"), "Encrypted signer", 3);
+            sign(signed, "", new File(dir, "signed-twice.pdf"), "Second signer", 4);
+            updateInfo(signed, new File(dir, "signed-then-updated.pdf"));
+        }
+        finally
+        {
+            for (File f : work.listFiles())
+            {
+                f.delete();
+            }
+            work.delete();
+        }
+    }
+
+    static void makeSignatureBase(File out, boolean compressed, boolean emptySignatureField) throws IOException
+    {
+        try (PDDocument doc = new PDDocument())
+        {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page))
+            {
+                cs.beginText();
+                cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                cs.newLineAtOffset(72, 720);
+                cs.showText("Pdf4D signature test");
+                cs.endText();
+            }
+            PDDocumentInformation info = new PDDocumentInformation();
+            info.setTitle("Pdf4D signature test");
+            doc.setDocumentInformation(info);
+            if (emptySignatureField)
+            {
+                PDAcroForm form = new PDAcroForm(doc);
+                doc.getDocumentCatalog().setAcroForm(form);
+                PDSignatureField field = new PDSignatureField(form);
+                field.setPartialName("Approval");
+                PDAnnotationWidget widget = field.getWidgets().get(0);
+                widget.setRectangle(new PDRectangle(72, 72, 200, 50));
+                widget.setPage(page);
+                page.getAnnotations().add(widget);
+                form.getFields().add(field);
+            }
+            doc.save(out, compressed ? CompressParameters.DEFAULT_COMPRESSION : CompressParameters.NO_COMPRESSION);
+        }
+    }
+
+    static void sign(File in, String password, File out, String signer, int minute) throws IOException
+    {
+        try (PDDocument doc = Loader.loadPDF(in, password);
+                SignatureOptions options = new SignatureOptions())
+        {
+            PDSignature signature = new PDSignature();
+            signature.setFilter(PDSignature.FILTER_ADOBE_PPKLITE);
+            signature.setSubFilter(PDSignature.SUBFILTER_ADBE_PKCS7_DETACHED);
+            signature.setName(signer);
+            signature.setReason("Pdf4D test (" + signer + ")");
+            signature.setLocation("Hengelo");
+            signature.setContactInfo("test@example.com");
+            GregorianCalendar date = new GregorianCalendar(TimeZone.getTimeZone("GMT+02:00"));
+            date.clear();
+            date.set(2026, Calendar.MARCH, 4, 10, minute, 30);
+            signature.setSignDate(date);
+            options.setPreferredSignatureSize(2048);
+            doc.addSignature(signature, content -> {
+                try
+                {
+                    MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = content.read(buffer)) != -1)
+                    {
+                        digest.update(buffer, 0, count);
+                    }
+                    ByteArrayOutputStream result = new ByteArrayOutputStream();
+                    result.write("PDF4D-TEST-SIGNATURE".getBytes(StandardCharsets.US_ASCII));
+                    result.write(digest.digest());
+                    return result.toByteArray();
+                }
+                catch (java.security.NoSuchAlgorithmException e)
+                {
+                    throw new IOException(e);
+                }
+            }, options);
+            try (java.io.FileOutputStream stream = new java.io.FileOutputStream(out))
+            {
+                doc.saveIncremental(stream);
+            }
+        }
+    }
+
+    static void updateInfo(File in, File out) throws IOException
+    {
+        try (PDDocument doc = Loader.loadPDF(in))
+        {
+            PDDocumentInformation info = doc.getDocumentInformation();
+            info.setTitle("Pdf4D signature test, updated after signing");
+            java.util.Set<COSDictionary> changed = new java.util.HashSet<>();
+            changed.add(info.getCOSObject());
+            try (java.io.FileOutputStream stream = new java.io.FileOutputStream(out))
+            {
+                doc.saveIncremental(stream, changed);
+            }
+        }
+    }
+
+    /**
+     * The signature fields of PDDocument.getSignatureFields (field tree order). An unsigned field gives
+     * "unsigned: name"; a signed field "signature: name | filter | subfilter | name | reason | location | contact
+     * info | /M as ISO 8601 | byte range | length and SHA-256 of getContents() | covers or partial", where covers is the
+     * check of the PDFBox examples (four values, starting at 0, byteRange[2] + byteRange[3] = file length). The last
+     * line is the size of getSignatureDictionaries.
+     */
+    static String signatures(File file, String password) throws Exception
+    {
+        StringBuilder sb = new StringBuilder();
+        long fileLength = file.length();
+        try (PDDocument doc = Loader.loadPDF(file, password))
+        {
+            for (PDSignatureField field : doc.getSignatureFields())
+            {
+                String name = escapeText(field.getFullyQualifiedName());
+                PDSignature signature = field.getSignature();
+                if (signature == null)
+                {
+                    sb.append("unsigned: ").append(name).append('\n');
+                    continue;
+                }
+                int[] range = signature.getByteRange();
+                StringBuilder rangeText = new StringBuilder();
+                for (int value : range)
+                {
+                    if (rangeText.length() > 0)
+                    {
+                        rangeText.append(' ');
+                    }
+                    rangeText.append(value);
+                }
+                boolean covers = range.length == 4 && range[0] == 0 && (long) range[2] + range[3] == fileLength;
+                Calendar date = signature.getSignDate();
+                byte[] contents = signature.getContents();
+                sb.append("signature: ").append(name)
+                        .append(" | ").append(escapeText(signature.getFilter()))
+                        .append(" | ").append(escapeText(signature.getSubFilter()))
+                        .append(" | ").append(escapeText(signature.getName()))
+                        .append(" | ").append(escapeText(signature.getReason()))
+                        .append(" | ").append(escapeText(signature.getLocation()))
+                        .append(" | ").append(escapeText(signature.getContactInfo()))
+                        .append(" | ").append(date == null ? "" : DateConverter.toISO8601(date))
+                        .append(" | ").append(rangeText)
+                        .append(" | ").append(contents.length).append(' ')
+                        .append(hex(MessageDigest.getInstance("SHA-256").digest(contents)))
+                        .append(" | ").append(covers ? "covers" : "partial")
+                        .append('\n');
+            }
+            sb.append("signed: ").append(doc.getSignatureDictionaries().size()).append('\n');
+        }
+        return sb.toString();
     }
 }

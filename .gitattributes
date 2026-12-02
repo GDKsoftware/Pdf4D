@@ -20,3 +20,5 @@ tests/reference/functions/*.txt text eol=lf
 tests/reference/color/*.txt text eol=lf
 tests/icc/*.icc binary
 tests/icc/manifest.csv text eol=lf
+tests/reference/signatures/*.txt text eol=lf
+tests/reference/signatures/pdf/*.pdf binary

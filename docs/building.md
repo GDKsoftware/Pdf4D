@@ -161,6 +161,7 @@ The other oracle modes (`Pdf4DOracle.java`) and the scripts that run them, all w
 | `generate-images.ps1` | `images` | `tests\reference\images`: `PDImageXObject.getImage()` of the images of the selected pages |
 | `generate-font-widths.ps1` | `--font-widths`, `--glyph-paths`, `--pdf-glyph-paths` | `tests\fonts`: widths, Unicode values and glyph paths of the test fonts |
 | `generate-render.ps1` | `render` | `tests\reference\render`: the pages as `PDFRenderer` draws them (next section) |
+| `generate-signatures.ps1` | `--make-signed`, `signatures` | `tests\reference\signatures`: the signed test files (`pdf\*.pdf`) and the signatures that PDFBox reads from them and from the corpus files with a signature field |
 | `generate-render-tests.ps1` | `make-render-tests` | `tests\corpus\generated\render`: the synthetic render test files (with `make-render-pdfs.py`, `make-render-tests.py` and `make-jpeg-tests.py`) |
 
 Run `generate-golden.ps1 -Mode All -Filter <path>` for every new corpus file as well; the formats are in `golden-format.md`. `tools\fetch-pdfjs-src.ps1` downloads the `jpg.js` of pdf.js (the tag is pinned in the script) into `tools\pdfjs-src`, which is ignored by git; the JPEG decoder is ported from it, and the file is only needed to review that port.

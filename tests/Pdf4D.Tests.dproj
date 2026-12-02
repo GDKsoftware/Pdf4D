@@ -564,6 +564,7 @@
         <DCCReference Include="Support\Pdf4D.Tests.PositionGolden.Comparer.Tests.pas"/>
         <DCCReference Include="Acceptance\Pdf4D.Tests.PositionGolden.Tests.pas"/>
         <DCCReference Include="Acceptance\Pdf4D.Tests.PdfBoxText.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.Signatures.Tests.pas"/>
         <DCCReference Include="Acceptance\Pdf4D.Tests.TextRobustness.Tests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
