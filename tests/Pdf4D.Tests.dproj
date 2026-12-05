@@ -560,6 +560,7 @@
         <DCCReference Include="..\src\Api\Pdf4D.Api.Attachment.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.Document.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.Document.Tests.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Outline.Tests.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.Signature.Tests.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.Text.Tests.pas"/>
         <DCCReference Include="..\src\Api\Pdf4D.Api.TextLayout.Tests.pas"/>

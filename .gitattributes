@@ -26,3 +26,5 @@ tests/icc/manifest.csv text eol=lf
 tests/reference/signatures/*.txt text eol=lf
 tests/reference/signatures/pdf/*.pdf binary
 tests/golden/json/*.json text eol=lf
+tests/outline/*.pdf binary
+tests/outline/manifest.csv text eol=lf

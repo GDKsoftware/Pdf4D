@@ -489,6 +489,7 @@ uses
   Pdf4D.Api.Attachment in '..\src\Api\Pdf4D.Api.Attachment.pas',
   Pdf4D.Api.Document in '..\src\Api\Pdf4D.Api.Document.pas',
   Pdf4D.Api.Document.Tests in '..\src\Api\Pdf4D.Api.Document.Tests.pas',
+  Pdf4D.Api.Outline.Tests in '..\src\Api\Pdf4D.Api.Outline.Tests.pas',
   Pdf4D.Api.Signature.Tests in '..\src\Api\Pdf4D.Api.Signature.Tests.pas',
   Pdf4D.Api.Text.Tests in '..\src\Api\Pdf4D.Api.Text.Tests.pas',
   Pdf4D.Api.TextLayout.Tests in '..\src\Api\Pdf4D.Api.TextLayout.Tests.pas',
