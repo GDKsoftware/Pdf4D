@@ -52,7 +52,7 @@ begin
     Exit(FromEnvironment);
   end;
 
-  var Current := TPath.GetDirectoryName(ParamStr(0));
+  var Current := TPath.GetDirectoryName(TPath.GetFullPath(ParamStr(0)));
   while Current <> '' do
   begin
     const Candidate = TPath.Combine(Current, SamplesFolderName);

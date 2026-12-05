@@ -141,6 +141,10 @@ try {
     $Word.Visible = $false
     $Document = $Word.Documents.Add()
     try {
+        # The export writes the author into the PDF; a neutral one keeps the samples independent of who runs this
+        # (late bound: PowerShell cannot call the parameterized property directly)
+        $Author = [System.__ComObject].InvokeMember('Item', 'GetProperty', $null, $Document.BuiltInDocumentProperties, @('Author'))
+        [System.__ComObject].InvokeMember('Value', 'SetProperty', $null, $Author, @('Pdf4D')) | Out-Null
         $Selection = $Word.Selection
 
         for ($Index = 0; $Index -lt $Chapters.Count; $Index++) {
