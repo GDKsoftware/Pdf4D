@@ -31,6 +31,7 @@ type
     function RectOf(const Left, Top, Right, Bottom: Single): TTsRect;
     function HugeTrianglePath(const Big: Single): TTsPath;
     function HugeCubicPath(const Big: Single): TTsPath;
+    function NextSeed(const Seed: Cardinal): Cardinal;
     function CrossingPath(const Kind: Integer): TTsPath;
     function CoverageOf(const Path: TTsPath; const Mode: TTsScan.TDeferMode; const AntiAlias: Boolean; const FillRule: TTsFillRule): TArray<Integer>;
     procedure UseBlitter(const Width, Height: Integer);
@@ -641,6 +642,13 @@ end;
 const
   CrossingSize = 64;
 
+// A linear congruential generator; the product wraps around 32 bits by design, so it is computed in 64 bits and masked to keep the
+// overflow check of the Debug build quiet
+function TTsScanTests.NextSeed(const Seed: Cardinal): Cardinal;
+begin
+  Result := Cardinal((UInt64(Seed) * 1664525 + 1013904223) and $FFFFFFFF);
+end;
+
 // Paths whose edges cross each other on many rows: a star polygon (every vertex joined to one 77 further on), a path of random lines and
 // cubics, and a zigzag of full-height lines
 function TTsScanTests.CrossingPath(const Kind: Integer): TTsPath;
@@ -665,13 +673,13 @@ begin
         Builder.MoveTo(10, 10);
         for var Index := 1 to 150 do
         begin
-          Seed := Seed * 1664525 + 1013904223;
+          Seed := NextSeed(Seed);
           const X1: Single = (Seed shr 8) mod (CrossingSize * 2) - CrossingSize / 2;
-          Seed := Seed * 1664525 + 1013904223;
+          Seed := NextSeed(Seed);
           const Y1: Single = (Seed shr 8) mod (CrossingSize * 2) - CrossingSize / 2;
-          Seed := Seed * 1664525 + 1013904223;
+          Seed := NextSeed(Seed);
           const X2: Single = (Seed shr 8) mod (CrossingSize * 2) - CrossingSize / 2;
-          Seed := Seed * 1664525 + 1013904223;
+          Seed := NextSeed(Seed);
           const Y2: Single = (Seed shr 8) mod (CrossingSize * 2) - CrossingSize / 2;
           if Index mod 3 = 0 then
           begin
