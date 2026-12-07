@@ -18,6 +18,8 @@ Pdf4D is a native Delphi port of the reading side of [Apache PDFBox](https://pdf
 
 Limits on hostile input and the deviations from PDFBox and tiny-skia are in `docs/porting.md`. It is built and tested with Delphi 13 on Win32, Win64 and Linux64 (the VCL and FMX components on Windows only). Not yet verified: Delphi 12, the Debug configuration of every package, both design-time packages installed in one IDE, and printing on a physical printer; `docs/building.md` has the checklists.
 
+The API reference is in `docs/api`: one page per public unit with every type and member, and an overview of the internal units.
+
 ## Usage
 
 ```delphi
@@ -45,7 +47,8 @@ end;
 The interfaces keep the document alive: a page, an outline item, a field or an attachment stays valid after the
 `IPdfDocument` reference is released, and the file is closed when the last reference is gone. A file that cannot be
 opened or parsed raises an `EPdfException` descendant. `CosDocument` and the `CosObject` functions give access to the
-inner layer; what they return is valid only while an interface of the document is alive.
+inner layer; what they return is valid only while an interface of the document is alive. `HasOutline`, `HasFields`,
+`HasAttachments` and `HasSignature` tell whether the matching list is not empty, without wrapping its items.
 
 ## Signatures
 
@@ -57,10 +60,9 @@ uses
 
 begin
   const Document = TPdfDocument.Load('contract.pdf');
-  const Signatures = Document.Signatures;
-  Writeln('Signed: ', Length(Signatures) > 0);
+  Writeln('Signed: ', Document.HasSignature);
 
-  for var Signature in Signatures do
+  for var Signature in Document.Signatures do
   begin
     Write(Signature.Name, ', ', Signature.Reason, ', ', Signature.SubFilter);
     if Signature.HasSignDate then
@@ -71,7 +73,7 @@ begin
 end;
 ```
 
-`Signatures` gives the signature dictionary (`/V`) of every signature field of the form that has one, in the order of the field tree, like `PDDocument.getSignatureDictionaries` of PDFBox; `IPdfField.Signature` gives the one of a single field and is nil for a field of another kind and for a signature field that is not signed. A document is signed when `Signatures` is not empty. This works the same for encrypted files, files with object streams and xref streams and files with incremental updates. A signature dictionary that is not the value of a field (for example the usage rights signature of `/Perms`) is not listed, as in PDFBox.
+`Signatures` gives the signature dictionary (`/V`) of every signature field of the form that has one, in the order of the field tree, like `PDDocument.getSignatureDictionaries` of PDFBox; `IPdfField.Signature` gives the one of a single field and is nil for a field of another kind and for a signature field that is not signed. A document is signed when `Signatures` is not empty; `HasSignature` answers that without listing them and stops at the first signed field. This works the same for encrypted files, files with object streams and xref streams and files with incremental updates. A signature dictionary that is not the value of a field (for example the usage rights signature of `/Perms`) is not listed, as in PDFBox.
 
 `Contents` gives the bytes of `/Contents` as the file holds them (an encrypted document does not encrypt them), `ByteRange` the signed ranges of the file, and `CoversWholeDocument` whether these ranges start at 0 and end at the end of the file. Nothing is verified: there is no check of the certificate, the hash or the CMS object, as in PDFBox core. Broken signature data is logged and gives empty values, it does not raise.
 
