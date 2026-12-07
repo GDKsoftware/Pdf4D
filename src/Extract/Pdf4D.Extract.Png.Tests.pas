@@ -110,7 +110,8 @@ begin
   var State: Cardinal := 12345;
   for var Index := 0 to High(Result) do
   begin
-    State := State * 1664525 + 1013904223;
+    // A linear congruential generator that wraps around 32 bits by design; computed in 64 bits so the Debug overflow check holds
+    State := Cardinal((UInt64(State) * 1664525 + 1013904223) and $FFFFFFFF);
     Result[Index] := Byte(State shr 24);
   end;
 end;
