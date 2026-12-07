@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsEdgeBuilderTests = class
   private
     FFloatState: TTsFloatState;

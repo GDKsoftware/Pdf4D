@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TApiDocumentTests = class
   private
     FFileNames: TList<string>;

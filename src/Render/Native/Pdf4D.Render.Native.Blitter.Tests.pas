@@ -27,6 +27,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TTsBlitterTests = class
   private
     FBlitter: TTsHorizontalOnlyBlitter;

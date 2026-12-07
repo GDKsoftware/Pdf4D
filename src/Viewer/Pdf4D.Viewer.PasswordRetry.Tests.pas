@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfPasswordRetryTests = class
   private
     FBench: TDocumentBench;

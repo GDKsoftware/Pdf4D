@@ -50,6 +50,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TStripperCollectTests = class
   private
     FModels: TModelTestDocuments;

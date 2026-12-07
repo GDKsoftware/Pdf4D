@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TIccBasedTests = class
   private
     FBuilder: TColorTestBuilder;

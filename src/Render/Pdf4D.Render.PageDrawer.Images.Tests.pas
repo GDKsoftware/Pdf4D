@@ -22,6 +22,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerImageTests = class
   private
     const Tolerance: Single = 0.01;

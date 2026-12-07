@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TIccTransformTests = class
   private
     class function ProfileOfReference(const Name: string): TBytes; static;

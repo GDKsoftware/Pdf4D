@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TAESCipherTests = class
   private
     class function FromHex(const Hex: string): TBytes; static;

@@ -96,6 +96,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TSharedInstanceTests = class
   private
     // Runs the scenario on its ThreadCount threads that all start at the same moment. A failure is raised afterwards.

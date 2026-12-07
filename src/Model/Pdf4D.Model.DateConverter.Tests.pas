@@ -12,6 +12,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TDateConverterTests = class
   private
     function Parse(const Text: string): string;

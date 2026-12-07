@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfBitmapTests = class
   public
     [Test]
@@ -41,6 +42,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfAlphaMaskTests = class
   public
     [Test]

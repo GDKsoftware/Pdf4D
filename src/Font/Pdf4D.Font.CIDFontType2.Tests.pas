@@ -19,6 +19,7 @@ uses
 type
   // CIDFontType2 descendants that are damaged or not embedded: the font program comes from the font mapper
   [TestFixture]
+  [Category('Core')]
   TCIDFontType2FallbackTests = class
   private
     FModels: TModelTestDocuments;

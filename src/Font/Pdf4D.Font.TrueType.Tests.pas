@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTrueTypeFontTests = class
   private
     FModels: TModelTestDocuments;

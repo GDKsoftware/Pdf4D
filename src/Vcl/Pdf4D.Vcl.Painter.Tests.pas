@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfVclPainterTests = class
   private
     class function WhiteBitmap(const Size: Integer): Vcl.Graphics.TBitmap; static;

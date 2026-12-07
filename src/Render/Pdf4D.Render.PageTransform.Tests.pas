@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfPageTransformTests = class
   private
     const Tolerance: Single = 0.001;

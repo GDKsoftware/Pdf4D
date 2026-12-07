@@ -28,6 +28,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TGlyphQuadTests = class
   private
     FModels: TModelTestDocuments;

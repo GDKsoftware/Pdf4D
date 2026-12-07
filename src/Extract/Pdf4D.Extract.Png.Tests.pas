@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Extended')]
   TPdfPngEncoderTests = class
   private
     function Gradient(const Width, Height: Integer): TBytes;

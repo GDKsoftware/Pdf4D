@@ -35,6 +35,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdf4DPageViewTests = class
   private
     FHost: TFmxTestHost;

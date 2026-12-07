@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfPositionedTextTests = class
   private
     FText: TPdfPositionedText;

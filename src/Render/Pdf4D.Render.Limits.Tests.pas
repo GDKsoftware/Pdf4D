@@ -82,6 +82,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TRenderLimitTests = class
   private
     const ChainLength = 100;

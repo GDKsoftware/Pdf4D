@@ -12,6 +12,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TFontDescriptorTests = class
   private
     FDictionary: TCosDictionary;

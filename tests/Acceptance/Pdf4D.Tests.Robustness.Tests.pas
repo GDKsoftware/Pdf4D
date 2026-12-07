@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Fuzz')]
   TRobustnessTests = class
   strict private
     class function GlyphTableMutation(const Font: TBytes; const Offset, Size, Index: Integer): TBytes; static;

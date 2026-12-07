@@ -22,6 +22,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TFunctionTests = class
   private
     FBuilder: TFunctionTestBuilder;

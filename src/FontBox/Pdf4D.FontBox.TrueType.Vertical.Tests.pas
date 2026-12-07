@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTrueTypeVerticalTests = class
   private
     const LiberationSans = 'LiberationSans-Regular.ttf';

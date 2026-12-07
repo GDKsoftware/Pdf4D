@@ -23,6 +23,7 @@ type
   // 12 * Double(Scale) = 24.999999046 pixels in double precision, but 25.000004768 with the Single translation of the matrix (416.66665649
   // instead of 416.66665077). Java2D puts the line in pixel 24 (centre 24.5); without the residual it would be in pixel 25.
   [TestFixture]
+  [Category('Core')]
   TPageDrawerResidualTests = class
   private
     const Scale: Single = 150 / 72;

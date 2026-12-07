@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsTransformTests = class
   private
     procedure AssertTransform(const Expected, Actual: TTsTransform; const Tolerance: Double = 0);

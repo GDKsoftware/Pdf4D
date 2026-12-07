@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTinySkiaKnownDifferencesTests = class
   private
     FBadLines: TArray<string>;

@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsPathGeometryTests = class
   private
     function Pt(const X, Y: Single): TTsPoint;

@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TRecordingDeviceTests = class
   public
     [Test]

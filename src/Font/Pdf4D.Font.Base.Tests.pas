@@ -52,6 +52,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TFontBaseTests = class
   private
     FDictionaries: TObjectList<TCosDictionary>;

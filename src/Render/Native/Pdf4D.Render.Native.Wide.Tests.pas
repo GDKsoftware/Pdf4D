@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsWideTests = class
   private
     FNaN: Single;

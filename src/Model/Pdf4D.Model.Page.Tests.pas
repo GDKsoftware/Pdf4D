@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageTests = class
   private
     FDocuments: TModelTestDocuments;

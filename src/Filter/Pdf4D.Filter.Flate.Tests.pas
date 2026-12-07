@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TFlateFilterTests = class
   private
     function SampleText(const Length: Integer): TBytes;

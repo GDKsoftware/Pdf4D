@@ -23,6 +23,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerOptionalContentTests = class
   private
     const OnGroup = '5 0 R';

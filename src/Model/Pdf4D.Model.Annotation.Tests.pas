@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TAnnotationTests = class
   private
     FDocuments: TModelTestDocuments;

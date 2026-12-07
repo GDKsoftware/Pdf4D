@@ -28,6 +28,7 @@ type
 
   // The viewer renders with the own rasterizer unless the application sets a backend: an explicit Skia backend is kept
   [TestFixture]
+  [Category('Core')]
   TViewerBackendTests = class
   public
     [Test]

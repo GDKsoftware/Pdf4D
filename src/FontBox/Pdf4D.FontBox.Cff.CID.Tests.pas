@@ -22,6 +22,7 @@ type
   TCidFontCheck = reference to procedure(const Font: TCFFCIDFont);
 
   [TestFixture]
+  [Category('Core')]
   TCFFCIDFontTests = class
   private
     class procedure WithFont(const Data: TBytes; const Check: TCidFontCheck); overload; static;
@@ -101,6 +102,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCFFCIDHostileInputTests = class
   private
     class function Options: TCffCidOptions; static;

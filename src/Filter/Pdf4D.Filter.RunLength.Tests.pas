@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TRunLengthFilterTests = class
   public
     [Test]

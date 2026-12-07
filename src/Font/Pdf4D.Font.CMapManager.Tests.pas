@@ -31,6 +31,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCMapManagerTests = class
   private
     function ParseText(const Text: string): TCMap;

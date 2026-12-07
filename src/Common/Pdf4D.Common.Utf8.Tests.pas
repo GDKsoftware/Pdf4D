@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfUtf8Tests = class
   public
     [Test]

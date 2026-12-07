@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsScanHairlineTests = class
   private
     FFloatState: TTsFloatState;

@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TCIDFontType0Tests = class
   private
     FModels: TModelTestDocuments;

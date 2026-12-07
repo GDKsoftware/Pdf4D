@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Extended')]
   TPdfViewTransformTests = class
   private
     class function PageInfo(const CropBox: TPdfRectangle; const Rotation: Integer): TPdfPageInfo; static;

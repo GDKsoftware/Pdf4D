@@ -14,6 +14,7 @@ uses
 type
   // The content model over the corpus
   [TestFixture]
+  [Category('Corpus')]
   TContentModelTests = class
   strict private
     const MaxPagesPerFile = 25;

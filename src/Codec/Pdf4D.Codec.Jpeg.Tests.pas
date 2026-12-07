@@ -21,6 +21,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TJpegImageTests = class
   private
     FLines: TList<string>;

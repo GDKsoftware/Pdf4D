@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TAfmParserTests = class
   private
     function HelveticaData: TBytes;

@@ -11,6 +11,7 @@ type
   // The position of every line of text of every corpus file must equal what PDFBox 3.0.8 found (tests/golden/*.positions.txt),
   // under the rules of docs/golden-format.md ("Position goldens")
   [TestFixture]
+  [Category('Corpus')]
   TPositionGoldenTests = class
   strict private
     class function Dump(const RelativePath: string): string; static;

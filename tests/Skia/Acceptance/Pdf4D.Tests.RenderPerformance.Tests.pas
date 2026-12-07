@@ -18,6 +18,7 @@ type
   // Debug build (the Debug configuration defines DEBUG) is several times slower and Win32 and Linux64 are not the platform that the
   // figure is for. Elsewhere the test passes without measuring: DUnitX has no way to ignore a test at run time.
   [TestFixture]
+  [Category('Extended')]
   TRenderPerformanceTests = class
   strict private
     // The mapper that the fixture found, put back by TearDown (the test program installs its own for all fixtures)

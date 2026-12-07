@@ -29,6 +29,7 @@ type
   // The images that Pdf4D finds on every page must be those of PDFBox 3.0.8 (tests/golden/*.images.txt, written by PrintImageLocations
   // with the inline image added), under the rules of docs/golden-format.md ("Image location goldens")
   [TestFixture]
+  [Category('Corpus')]
   TPdfImageLocationsTests = class
   strict private
     class function Dump(const RelativePath: string): string; static;

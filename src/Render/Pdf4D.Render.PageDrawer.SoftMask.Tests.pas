@@ -22,6 +22,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerSoftMaskTests = class
   private
     const MaskGroupObject = 5;

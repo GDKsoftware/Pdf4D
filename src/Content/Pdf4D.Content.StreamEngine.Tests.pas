@@ -76,6 +76,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TStreamEngineTests = class
   private
     const FormObject = 20;

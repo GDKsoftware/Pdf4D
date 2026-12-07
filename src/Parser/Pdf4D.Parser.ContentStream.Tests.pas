@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfStreamParserTests = class
   private
     FParser: TPdfStreamParser;

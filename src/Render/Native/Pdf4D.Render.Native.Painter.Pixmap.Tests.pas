@@ -22,6 +22,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTinySkiaPixmapTests = class
   private
     FFloatState: TTsFloatState;

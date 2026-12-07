@@ -17,6 +17,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfLruCacheTests = class
   private
     FCache: TPdfLruCache<string, Integer>;

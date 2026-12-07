@@ -13,6 +13,7 @@ uses
 type
   // The PNG decoder of the VCL is independent of the one of the test support, so it checks the encoder output
   [TestFixture]
+  [Category('Core')]
   TPdfPngInteropTests = class
   private
     function Pattern(const Width, Height: Integer): TBytes;

@@ -14,6 +14,7 @@ uses
 type
   // A font that fails is parsed once, whatever the exception is
   [TestFixture]
+  [Category('Core')]
   TFontFactoryTests = class
   private
     FModels: TModelTestDocuments;

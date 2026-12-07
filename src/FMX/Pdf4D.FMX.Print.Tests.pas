@@ -23,6 +23,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfFmxPrintTests = class
   private
     FHost: TFmxTestHost;

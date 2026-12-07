@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsPainterTests = class
   private
     FFloatState: TTsFloatState;

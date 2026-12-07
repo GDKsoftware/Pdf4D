@@ -12,6 +12,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPngTests = class
   private
     class procedure Append(var Target: TBytes; const Addition: TBytes); static;

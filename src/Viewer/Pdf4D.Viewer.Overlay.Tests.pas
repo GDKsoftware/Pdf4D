@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TOverlayListTests = class
   private
     FBench: TDocumentBench;

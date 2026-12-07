@@ -28,6 +28,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCharStringPathTests = class
   private
     FMessages: TList<string>;

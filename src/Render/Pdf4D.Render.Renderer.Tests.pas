@@ -74,6 +74,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfRendererTests = class
   private
     const Tolerance: Single = 0.001;

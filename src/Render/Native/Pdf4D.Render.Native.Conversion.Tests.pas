@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsConversionTests = class
   private
     FFloatState: TTsFloatState;

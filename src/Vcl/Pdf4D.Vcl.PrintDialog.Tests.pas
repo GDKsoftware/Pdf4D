@@ -18,6 +18,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdf4DPrintDialogTests = class
   private
     FHost: TVclTestHost;

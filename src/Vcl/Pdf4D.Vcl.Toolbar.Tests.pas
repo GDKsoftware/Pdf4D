@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdf4DToolbarTests = class
   private
     FHost: TVclTestHost;

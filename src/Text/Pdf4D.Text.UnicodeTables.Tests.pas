@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfUnicodeTablesTests = class
   public
     [Test]

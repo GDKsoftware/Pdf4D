@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TCieColorSpaceTests = class
   private
     FBuilder: TColorTestBuilder;

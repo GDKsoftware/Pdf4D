@@ -46,6 +46,7 @@ type
 
   // The JSON export of the corpus: the goldens, every file, the memory of a long document and a page with many reused placements
   [TestFixture]
+  [Category('Corpus')]
   TJsonExportTests = class
   strict private
     const MemoryPageCount = 2000;

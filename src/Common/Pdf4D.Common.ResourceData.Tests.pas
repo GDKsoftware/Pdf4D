@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfResourceDataTests = class
   public
     [Test]

@@ -28,6 +28,7 @@ type
 
   // The structure dump of every corpus file must equal what PDFBox 3.0.8 made of it (tests/golden, docs/golden-format.md)
   [TestFixture]
+  [Category('Corpus')]
   TGoldenTests = class
   strict private
     class function Dump(const RelativePath: string): string; static;

@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TRenderCompareTests = class
   private
     class function Filled(const Width, Height: Integer; const Value: Byte): TPdfBitmap; static;

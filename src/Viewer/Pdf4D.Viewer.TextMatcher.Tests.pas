@@ -12,6 +12,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfTextMatcherTests = class
   private
     class function Describe(const Matches: TArray<TPdfTextMatch>): string; static;

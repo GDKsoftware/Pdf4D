@@ -26,6 +26,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Fuzz')]
   TPdfNativeHostileTests = class
   private const
     DeviceSize = 100;

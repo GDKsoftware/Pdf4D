@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsBlendModeTests = class
   public
     [Test]

@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TImageScalerTests = class
   private
     FOwned: TArray<TPdfBitmap>;

@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfFmxPainterTests = class
   private
     FTarget: FMX.Graphics.TBitmap;

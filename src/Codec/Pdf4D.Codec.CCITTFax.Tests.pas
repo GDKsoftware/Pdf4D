@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TCCITTFaxTests = class
   private
     FLines: TList<string>;

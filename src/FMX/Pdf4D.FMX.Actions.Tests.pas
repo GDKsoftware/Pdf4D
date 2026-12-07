@@ -26,6 +26,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdf4DActionsTests = class
   private
     FHost: TFmxTestHost;

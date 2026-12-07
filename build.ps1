@@ -17,6 +17,14 @@ param(
     # A filter that matches no test in Pdf4D.Tests fails the run; in the other test projects it only warns
     [string]$Fixtures,
 
+    # Run the quick suite instead of every test: the categories Core and Extended, and only those Corpus fixtures that the changes since
+    # -Base touch (tests\corpus-fixtures.json). Fuzz does not run. Not together with -Fixtures. See docs/building.md.
+    [switch]$Quick,
+
+    # The revision that -Quick compares with: the changes are those since the merge base of this revision and HEAD, plus the changes in
+    # the working tree and the new files that git does not ignore
+    [string]$Base = 'origin/main',
+
     # The time that one test program may run, in minutes. A program that runs longer is killed (with its child processes) and the build
     # fails with a message that names the suite.
     [ValidateRange(0.01, 1440)]
@@ -359,9 +367,9 @@ function Remove-StalePass1Results($TestProject, [string]$TargetPlatform) {
     Remove-Item -LiteralPath (Join-Path $PSScriptRoot "$($TestProject.Folder)\results-$TargetPlatform-pass1.xml") -ErrorAction SilentlyContinue
 }
 
-function Invoke-Tests($TestProject, [string]$TargetPlatform) {
-    Write-Host "=== Test $($TestProject.Name) $TargetPlatform $Config ==="
-    $testArguments = @(if ($Fixtures) { "-r:$Fixtures" })
+function Invoke-Tests($TestProject, [string]$TargetPlatform, [string]$Filter) {
+    $testArguments = @(if ($Filter) { $Filter } elseif ($Fixtures) { "-r:$Fixtures" })
+    Write-Host "=== Test $($TestProject.Name) $TargetPlatform $Config $($testArguments -join ' ') ==="
     $outputFolder = Join-Path $PSScriptRoot "$($TestProject.Folder)\$TargetPlatform\$Config"
     $programPath = Join-Path $outputFolder "$($TestProject.Name).exe"
 
@@ -400,17 +408,157 @@ function Invoke-Tests($TestProject, [string]$TargetPlatform) {
     }
 
     # A filter that matches nothing exits with 0, which looks like a green run
-    if ($Fixtures -and ($run.Output | Where-Object { $_ -match 'Tests Found\s*:\s*0\b' })) {
-        $message = "The filter -Fixtures $Fixtures matched no test in $($TestProject.Name); use full names as Unit.Class"
-        if ($TestProject.Name -eq 'Pdf4D.Tests') {
-            throw $message
+    if ($run.Output | Where-Object { $_ -match 'Tests Found\s*:\s*0\b' }) {
+        if ($Filter -like '-r:*') {
+            throw "The Corpus fixtures $($Filter.Substring(3)) matched no test in $($TestProject.Name): check tests\corpus-fixtures.json"
         }
-        Write-Warning $message
+        if ($Fixtures) {
+            $message = "The filter -Fixtures $Fixtures matched no test in $($TestProject.Name); use full names as Unit.Class"
+            if ($TestProject.Name -eq 'Pdf4D.Tests') {
+                throw $message
+            }
+            Write-Warning $message
+        }
     }
+}
+
+# Test categories (docs/building.md, "Test categories"). Every fixture under src and tests (not tests\ThirdParty) has exactly one of them, on
+# the line after [TestFixture]; the Corpus fixtures are exactly those that tests\corpus-fixtures.json lists.
+$TestCategories = 'Core', 'Extended', 'Corpus', 'Fuzz'
+$CorpusMapFile = Join-Path $PSScriptRoot 'tests\corpus-fixtures.json'
+
+function Get-TestFixtures {
+    $thirdParty = (Join-Path $PSScriptRoot 'tests\ThirdParty') + [IO.Path]::DirectorySeparatorChar
+    $files = Get-ChildItem -Path (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'tests') -Filter '*.pas' -Recurse |
+        Where-Object { -not $_.FullName.StartsWith($thirdParty, [StringComparison]::OrdinalIgnoreCase) }
+    foreach ($file in $files) {
+        $lines = [IO.File]::ReadAllLines($file.FullName)
+        for ($index = 0; $index -lt $lines.Count; $index++) {
+            if ($lines[$index] -notmatch '^\s*\[TestFixture\]\s*$') {
+                continue
+            }
+            $categories = @()
+            $className = $null
+            for ($next = $index + 1; $next -lt [Math]::Min($index + 8, $lines.Count); $next++) {
+                if ($lines[$next] -match "^\s*\[Category\('([^']*)'\)\]\s*$") {
+                    $categories += $Matches[1]
+                }
+                elseif ($lines[$next] -match '^\s*(\w+)\s*=\s*class\b') {
+                    $className = $Matches[1]
+                    break
+                }
+            }
+            [pscustomobject]@{
+                Path = $file.FullName; LineNumber = $index + 1; Unit = [IO.Path]::GetFileNameWithoutExtension($file.Name)
+                Class = $className; Categories = $categories
+            }
+        }
+    }
+}
+
+function Read-CorpusMap {
+    return Get-Content -LiteralPath $CorpusMapFile -Raw -Encoding UTF8 | ConvertFrom-Json
+}
+
+function Test-TestCategories {
+    $problems = @()
+    $fixtures = @(Get-TestFixtures)
+    foreach ($fixture in $fixtures) {
+        $where = "$($fixture.Path):$($fixture.LineNumber)"
+        if (-not $fixture.Class) {
+            $problems += "${where}: no class declaration follows [TestFixture]"
+        }
+        elseif ($fixture.Categories.Count -ne 1 -or $TestCategories -notcontains $fixture.Categories[0]) {
+            $problems += "${where}: $($fixture.Class) needs exactly one [Category('...')] of $($TestCategories -join ', ') on the line after [TestFixture]"
+        }
+    }
+    $corpusInCode = @($fixtures | Where-Object { $_.Categories -contains 'Corpus' } | ForEach-Object { "$($_.Unit).$($_.Class)" })
+    $corpusInMap = @((Read-CorpusMap).fixtures | ForEach-Object { $_.name })
+    foreach ($name in $corpusInCode | Where-Object { $corpusInMap -notcontains $_ }) {
+        $problems += "$name has [Category('Corpus')] but is missing from tests\corpus-fixtures.json"
+    }
+    foreach ($name in $corpusInMap | Where-Object { $corpusInCode -notcontains $_ }) {
+        $problems += "tests\corpus-fixtures.json lists $name, which is not a fixture with [Category('Corpus')]"
+    }
+    if ($problems) {
+        $problems | ForEach-Object { Write-Host $_ }
+        throw 'Test categories are not consistent (see docs/building.md, "Test categories")'
+    }
+}
+
+# A path of tests\corpus-fixtures.json is a folder, a file or a pattern with *, relative to the repository and with forward slashes
+function Test-CorpusPath([string]$File, [string]$Path) {
+    if ($Path.Contains('*')) {
+        return ($File -like $Path)
+    }
+    return ($File -eq $Path) -or $File.StartsWith("$Path/", [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-ChangedFiles {
+    $mergeBase = & git -C $PSScriptRoot merge-base $Base HEAD
+    if ($LASTEXITCODE -ne 0 -or -not $mergeBase) {
+        throw "-Quick cannot find the merge base of $Base and HEAD; pass another revision with -Base"
+    }
+    $changed = @(& git -C $PSScriptRoot diff --name-only $mergeBase) + @(& git -C $PSScriptRoot ls-files --others --exclude-standard)
+    return @($changed | Where-Object { $_ } | ForEach-Object { $_ -replace '\\', '/' } | Sort-Object -Unique)
+}
+
+# The Corpus fixtures that -Quick runs, per test project: a hashtable from project name to fixture names
+function Get-SelectedCorpusFixtures {
+    $map = Read-CorpusMap
+    $changed = Get-ChangedFiles
+    $runAll = $false
+    $selected = @{}
+    $reasons = @()
+    foreach ($file in $changed) {
+        if ($map.noCorpus | Where-Object { Test-CorpusPath $file $_ }) {
+            continue
+        }
+        # A test unit only changes its own fixtures, which run anyway, unless the table names that file itself
+        $isTestUnit = $file -like '*.Tests.pas'
+        $hits = @($map.fixtures | Where-Object {
+            $fixture = $_
+            $fixture.paths | Where-Object { if ($isTestUnit) { $file -eq $_ } else { Test-CorpusPath $file $_ } }
+        })
+        foreach ($hit in $hits) {
+            $selected[$hit.name] = $hit
+        }
+        if ($isTestUnit) {
+            continue
+        }
+        if ($map.alwaysAll | Where-Object { Test-CorpusPath $file $_ }) {
+            $reasons += "$file (under alwaysAll)"
+            continue
+        }
+        $isSourceUnit = ($file -like 'src/*.pas') -or ($file -like 'src/*.inc')
+        if (-not $hits -and ($isSourceUnit -or $file -like 'tests/golden/*')) {
+            $reasons += "$file (no path in tests\corpus-fixtures.json)"
+        }
+    }
+    if ($reasons) {
+        $runAll = $true
+        $shown = ($reasons | Select-Object -First 5) -join ', '
+        $more = if ($reasons.Count -gt 5) { " and $($reasons.Count - 5) more" } else { '' }
+        Write-Host "-Quick: every Corpus fixture runs because of $shown$more"
+    }
+    $chosen = if ($runAll) { @($map.fixtures) } else { @($selected.Values) }
+    $byProject = @{}
+    foreach ($fixture in $chosen) {
+        $byProject[$fixture.project] = @($byProject[$fixture.project]) + $fixture.name | Where-Object { $_ }
+    }
+    Write-Host "-Quick: $($changed.Count) changed files since $Base; Corpus fixtures: $(if ($chosen) { ($chosen | ForEach-Object { $_.name }) -join ', ' } else { 'none' })"
+    return $byProject
+}
+
+if ($Quick -and $Fixtures) {
+    throw '-Quick and -Fixtures cannot be combined'
 }
 
 Test-NoInitializationSections
 Test-LayerBoundaries
+Test-TestCategories
+
+$CorpusSelection = if ($Quick) { Get-SelectedCorpusFixtures } else { $null }
 
 # Every test project compiles the AES tests against DEC; the script downloads it only when tests\ThirdParty\DEC is missing
 & (Join-Path $PSScriptRoot 'tools\fetch-dec.ps1')
@@ -429,7 +577,17 @@ foreach ($targetPlatform in $platforms) {
             continue
         }
         Invoke-Build $testProject $targetPlatform
-        Invoke-Tests $testProject $targetPlatform
+        if ($Quick) {
+            # DUnitX combines -r: and -e: with AND, so the selected Corpus fixtures run in a second invocation
+            Invoke-Tests $testProject $targetPlatform '-e:Corpus,Fuzz'
+            $corpusFixtures = @($CorpusSelection[$testProject.Name])
+            if ($corpusFixtures) {
+                Invoke-Tests $testProject $targetPlatform "-r:$($corpusFixtures -join ',')"
+            }
+        }
+        else {
+            Invoke-Tests $testProject $targetPlatform
+        }
     }
 }
 

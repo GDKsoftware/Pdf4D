@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TMatrixTests = class
   private
     const Delta = 0.00001;

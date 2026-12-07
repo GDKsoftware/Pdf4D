@@ -61,6 +61,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TGraphicsEngineTests = class
   private
     const PageHeader = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /ExtGState << %s >> /ColorSpace << /CSLab [/Lab << /WhitePoint [0.95 1 1.09] >>] >> >> >>';
@@ -168,6 +169,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TRenderGraphicsStateTests = class
   public
     [Test]
@@ -187,6 +189,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TLineDashPatternTests = class
   public
     [Test]

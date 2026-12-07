@@ -12,6 +12,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TGraphicsStateTests = class
   public
     [Test]

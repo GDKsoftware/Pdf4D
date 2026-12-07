@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfZoomTextTests = class
   public
     [Test]
@@ -30,6 +31,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfViewerCommandsTests = class
   private
     FBench: TDocumentBench;

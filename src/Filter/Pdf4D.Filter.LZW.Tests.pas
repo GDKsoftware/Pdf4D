@@ -10,6 +10,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TLZWFilterTests = class
   private
     function SampleData(const Length: Integer): TBytes;

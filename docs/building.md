@@ -62,6 +62,33 @@ The first six build for Win32, Win64 and Linux64; the three VCL packages and the
 
 `./build.ps1 -Suite Pdf4D.Tests`, `-Suite Pdf4D.Skia.Tests`, `-Suite Pdf4D.Vcl.Tests` or `-Suite Pdf4D.FMX.Tests` runs one of them. `-Fixtures <name>[,<name>]` builds everything as usual but runs only those fixtures of each test project (DUnitX `-r:`, with full names such as `Pdf4D.Render.Native.Path.Tests.TTsPathTests`); combine it with `-Suite` while working on one area, and run the whole suite before a release.
 
+## Test categories
+
+Every fixture has exactly one DUnitX category, on the line after `[TestFixture]`. The time is that of one run of `Pdf4D.Tests` in a Win64 Debug build (2026-12-07); the program runs the suite twice (see "Test results and leaks").
+
+| Category | What | Time |
+|---|---|---|
+| `Core` | unit tests of one class or a few; fast | about 35 s for 255 fixtures |
+| `Extended` | slower tests on whole documents: the viewer session, the position stripper, shadings, performance measurements, viewer flows | about 2 min |
+| `Corpus` | comparisons of the whole corpus with golden files and reference output (text, positions, structure, images, JSON, render hashes) | about 6 min |
+| `Fuzz` | robustness sweeps over mutated and hostile input | about 15 min |
+
+`build.ps1` fails when a fixture has no category, more than one, or another name. A new fixture is `Core` unless it takes 2 s or more (`Extended`), compares the corpus with golden files (`Corpus`) or fuzzes (`Fuzz`).
+
+What to run:
+
+- While you work and before a commit: `.\build.ps1 -Platform Win64 -Quick`. It runs `Core` and `Extended` (`-e:Corpus,Fuzz`) and then only the `Corpus` fixtures that your changes touch (`-r:`, a second invocation of the test program, because DUnitX combines `-r:` and `-e:` with AND). Add `-Suite` when the change stays in one test project.
+- Before a pull request to `main` and before a release: the whole suite, without `-Quick`, on every platform.
+
+`-Quick` compares with `-Base` (default `origin/main`): the changes since the merge base of that revision and `HEAD`, the changes in the working tree and new files that git does not ignore. `tests\corpus-fixtures.json` says which code each `Corpus` fixture tests:
+
+- `fixtures`: per fixture its test project, its full name (`Unit.Class`) and its `paths`. A path is a folder, a file or a pattern with `*` (`tests/golden/*.text.txt`), relative to the repository with forward slashes. A changed file under one of them selects the fixture. A changed test unit (`*.Tests.pas`) only selects a fixture when the path names that file itself.
+- `alwaysAll`: the lower layers (`src/Common`, `src/Cos`, `src/Parser`, `src/Model`, `src/Api`, `src/Content` and others) and `tests/Support` and `tests/corpus`. A change there selects every `Corpus` fixture.
+- `noCorpus`: `src/Viewer`, `src/Vcl` and `src/FMX`, which no `Corpus` fixture tests.
+- A changed source unit under `src` or a changed file under `tests/golden` that no path covers also selects every `Corpus` fixture, so a new folder is never skipped silently.
+
+`build.ps1` fails when the `Corpus` fixtures in the code and those in the table differ. When you add a `Corpus` fixture, add it to the table; when you add a source folder, add it to `alwaysAll`, to `noCorpus` or to the paths of the fixtures that test it.
+
 ## The VCL tests
 
 `tests\Vcl\Pdf4D.Vcl.Tests.dproj` is a console program that makes VCL forms in its own process (`TVclTestHost` in `tests\Vcl\Support`): a form of 96 PPI, shown outside the visible desktop, with a `TPdf4DDocument` on Skia and a `TPdf4DPageView`. The tests send input with `Perform` (mouse messages, `WM_KEYDOWN` with the Ctrl state set through `SetKeyboardState`), pump the message queue with `CheckSynchronize` and `Application.ProcessMessages`, and read what the control paints with `PaintTo`. No desktop automation tool is involved, so the suite runs from `build.ps1`. `build.ps1` copies `sk4d.dll` next to the program, like for the Skia tests, and the program uses the same two-run leak check.

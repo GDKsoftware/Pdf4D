@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerPathTests = class
   private
     const Tolerance: Single = 0.001;

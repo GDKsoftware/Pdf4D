@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfRenderOptionsTests = class
   public
     [Test]
@@ -26,6 +27,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfRenderParamsTests = class
   public
     [Test]

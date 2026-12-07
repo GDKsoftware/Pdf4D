@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdf4DThumbnailsTests = class
   private
     FHost: TVclTestHost;

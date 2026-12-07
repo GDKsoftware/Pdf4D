@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TApiSignatureTests = class
   private
     FStreams: TObjectList<TStream>;

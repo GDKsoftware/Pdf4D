@@ -20,6 +20,7 @@ type
   TCffFontCheck = reference to procedure(const Font: TCFFFont);
 
   [TestFixture]
+  [Category('Core')]
   TCharStringWidthTests = class
   private
     FMessages: TList<string>;

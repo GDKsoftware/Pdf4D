@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfThumbnailsControllerTests = class
   private
     FFake: TFakeViewerSession;

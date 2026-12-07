@@ -22,6 +22,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TTextPositionTests = class
   private
     FPositions: TObjectList<TTextPosition>;

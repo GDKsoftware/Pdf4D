@@ -22,6 +22,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Extended')]
   TPatchShadingTests = class
   private
     const Red: array[0..2] of Byte = (255, 0, 0);

@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerGroupTests = class
   private
     const Tolerance = 0.0001;

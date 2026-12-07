@@ -32,6 +32,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Extended')]
   TPdfViewerSessionTests = class
   private
     FDispatcher: TManualDispatcher;
@@ -146,6 +147,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TFakeViewerSessionTests = class
   public
     [Test]

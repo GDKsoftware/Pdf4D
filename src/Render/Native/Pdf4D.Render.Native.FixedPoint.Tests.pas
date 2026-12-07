@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsFixedPointTests = class
   public
     [Test]

@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfPrintSettingsTests = class
   public
     [Test]
@@ -31,6 +32,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfPrintPlannerTests = class
   private
     class function PageOf(const Width, Height: Single; const Rotation: Integer): TPdfPageInfo; static;
@@ -115,6 +117,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfPrintJobTests = class
   private
     FFake: TFakeViewerSession;

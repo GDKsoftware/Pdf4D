@@ -23,6 +23,7 @@ uses
 type
   // The contract tests of the device come from the base class
   [TestFixture]
+  [Category('Extended')]
   TPdfNativeDeviceTests = class(TPdfDeviceContractTests)
   private
     function Native: TPdfNativeDevice;

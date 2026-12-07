@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdf4DFmxDocumentTests = class
   private
     FHost: TFmxTestHost;

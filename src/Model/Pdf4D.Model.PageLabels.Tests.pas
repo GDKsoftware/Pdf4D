@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageLabelsTests = class
   private
     FDocuments: TModelTestDocuments;

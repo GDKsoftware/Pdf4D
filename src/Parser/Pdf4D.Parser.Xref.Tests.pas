@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TXrefParserTests = class
   private
     FDocument: TCosDocument;

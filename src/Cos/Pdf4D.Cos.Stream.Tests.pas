@@ -11,6 +11,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TCosStreamTests = class
   private
     function NewStream(const Raw: TBytes; const Filters: TArray<string>): TCosStream;

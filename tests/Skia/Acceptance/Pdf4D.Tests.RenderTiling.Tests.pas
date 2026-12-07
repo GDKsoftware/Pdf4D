@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TRenderTilingTests = class(TRenderTilingTestsBase)
   protected
     function CreateBackend: IPdfRenderBackend; override;

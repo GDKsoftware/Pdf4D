@@ -12,6 +12,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TStrokeNormalizerTests = class
   private
     const Tolerance: Single = 0.0001;

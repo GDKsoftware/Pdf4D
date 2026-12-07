@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TObjectStreamParserTests = class
   private
     FDocument: TCosDocument;

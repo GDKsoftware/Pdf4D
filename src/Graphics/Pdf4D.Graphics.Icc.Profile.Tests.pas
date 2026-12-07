@@ -18,6 +18,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TIccProfileTests = class
   private
     class function RgbProfile(const Model: string): TBytes; static;

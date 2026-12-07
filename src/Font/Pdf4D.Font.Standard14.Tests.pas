@@ -31,6 +31,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TStandard14FontsTests = class
   private
     function MetricsOf(const Name: string): TFontMetrics;

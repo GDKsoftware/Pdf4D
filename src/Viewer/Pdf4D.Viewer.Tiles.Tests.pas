@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfTileGridTests = class
   private
     class procedure CheckTiles(const Expected: array of TPoint; const Actual: TArray<TPoint>); static;

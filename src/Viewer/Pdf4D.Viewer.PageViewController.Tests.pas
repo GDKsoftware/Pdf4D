@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfPageViewControllerTests = class
   private
     FFake: TFakeViewerSession;

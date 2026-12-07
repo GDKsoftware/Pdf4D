@@ -39,6 +39,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCosDictionaryTests = class
   public
     [Test]

@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TFontMapperTests = class
   private
     class var FSharedMappers: array[0..1] of IPdfFontMapper;

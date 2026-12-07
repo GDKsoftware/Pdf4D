@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TGlyphCacheTests = class
   private
     FModels: TModelTestDocuments;

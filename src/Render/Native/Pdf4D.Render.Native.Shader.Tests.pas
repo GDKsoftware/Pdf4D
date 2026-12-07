@@ -26,6 +26,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsShaderTests = class
   private
     FFloatState: TTsFloatState;

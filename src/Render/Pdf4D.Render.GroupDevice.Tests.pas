@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TGroupDeviceTests = class
   private
     FImage: TRecordingDevice;

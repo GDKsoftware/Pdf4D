@@ -105,6 +105,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfDocumentWorkerTests = class
   private
     FLog: TJobLog;
@@ -156,6 +157,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfDispatcherTests = class
   public
     [Test]
