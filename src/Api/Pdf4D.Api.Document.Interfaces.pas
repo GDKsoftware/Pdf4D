@@ -81,13 +81,24 @@ type
 
     // The bookmarks, empty when there is no outline
     function Outline: TArray<IPdfOutlineItem>;
+    // True when Outline is not empty
+    function HasOutline: Boolean;
+
     // The fields of the form itself, empty when there is no form
     function Fields: TArray<IPdfField>;
+    // True when Fields is not empty
+    function HasFields: Boolean;
+
     function Attachments: TArray<IPdfAttachment>;
+    // True when Attachments is not empty
+    function HasAttachments: Boolean;
+
     // Port of PDDocument.getSignatureDictionaries: the signature dictionary (/V) of every signature field of the form that
-    // has one, in the order of the field tree. Empty when the document is not signed or has no form. A document is signed
-    // when this is not empty. Nothing is verified, see IPdfSignature.
+    // has one, in the order of the field tree. Empty when the document is not signed or has no form. Nothing is verified,
+    // see IPdfSignature.
     function Signatures: TArray<IPdfSignature>;
+    // True when Signatures is not empty; stops at the first signed field. Nothing is verified, see IPdfSignature.
+    function HasSignature: Boolean;
 
     // The text of all pages with the default options, as PDFBox's PDFTextStripper writes it, except that right-to-left text
     // comes in the order of the file (there is no bidi pass, see docs/porting.md)

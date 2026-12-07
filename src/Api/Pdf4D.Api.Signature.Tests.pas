@@ -47,6 +47,9 @@ type
     procedure TestSignedFieldGivesItsSignature;
 
     [Test]
+    procedure TestSignedFieldAfterUnsignedFieldIsFound;
+
+    [Test]
     procedure TestValueAsIndirectReference;
 
     [Test]
@@ -187,6 +190,7 @@ begin
     const Document = LoadBuilder(Builder);
 
     Assert.AreEqual<Integer>(0, Length(Document.Signatures));
+    Assert.IsFalse(Document.HasSignature);
     Assert.AreEqual<Integer>(0, Length(Document.Fields));
   finally
     Builder.Free;
@@ -201,6 +205,7 @@ begin
     const Document = LoadBuilder(Builder);
 
     Assert.AreEqual<Integer>(0, Length(Document.Signatures));
+    Assert.IsFalse(Document.HasSignature);
     Assert.AreEqual(TPdfFieldKind.Signature, Document.Fields[0].Kind);
     Assert.IsNull(Document.Fields[0].Signature);
   finally
@@ -217,6 +222,7 @@ begin
 
     const Signatures = Document.Signatures;
     Assert.AreEqual<Integer>(1, Length(Signatures));
+    Assert.IsTrue(Document.HasSignature);
     const Signature = Signatures[0];
     Assert.AreEqual('Jan Jansen', Signature.Name);
     Assert.AreEqual('Approved', Signature.Reason);
@@ -235,6 +241,23 @@ begin
     Assert.IsFalse(Signature.CoversWholeDocument);
     Assert.IsNotNull(Document.Fields[0].Signature);
     Assert.AreEqual('Jan Jansen', Document.Fields[0].Signature.Name);
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TApiSignatureTests.TestSignedFieldAfterUnsignedFieldIsFound;
+begin
+  const Builder = NewFormBuilder('4 0 R 5 0 R');
+  try
+    const SignedField = Format('<< /T (Approval) /FT /Sig /V << %s >> >>', [SignedEntries]);
+    Builder.AddObject(4, '<< /T (Witness) /FT /Sig >>');
+    Builder.AddObject(5, SignedField);
+    const Document = LoadBuilder(Builder);
+    const Signatures = Document.Signatures;
+
+    Assert.IsTrue(Document.HasSignature);
+    Assert.AreEqual<Integer>(1, Length(Signatures));
   finally
     Builder.Free;
   end;
@@ -317,6 +340,7 @@ begin
     const Document = LoadBuilder(Builder);
 
     Assert.AreEqual<Integer>(0, Length(Document.Signatures));
+    Assert.IsFalse(Document.HasSignature);
     Assert.IsNull(Document.Fields[0].Signature);
     Assert.IsNull(Document.Fields[1].Signature);
   finally
@@ -449,6 +473,7 @@ begin
     const Document = LoadBuilder(Builder);
 
     Assert.AreEqual<Integer>(0, Length(Document.Signatures));
+    Assert.IsFalse(Document.HasSignature);
     Assert.IsNull(Document.Fields[0].Signature);
     Assert.IsNull(Document.Fields[1].Signature);
     Assert.IsTrue(HasLogLine('/V of signature field ''broken'' is no dictionary'));
