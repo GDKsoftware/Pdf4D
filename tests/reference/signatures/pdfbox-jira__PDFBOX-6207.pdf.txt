@@ -1,0 +1,3 @@
+file: corpus/pdfbox-jira/PDFBOX-6207.pdf
+unsigned: Signatur1
+signed: 0

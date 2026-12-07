@@ -1,0 +1,92 @@
+Pdf4D
+Copyright 2026 GDK Software
+
+Apache PDFBox
+Copyright 2014 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+
+Based on source code originally developed in the PDFBox and
+FontBox projects.
+
+Copyright (c) 2002-2007, www.pdfbox.org
+
+Based on source code originally developed in the PaDaF project.
+Copyright (c) 2010 Atos Worldline SAS
+
+Includes the Adobe Glyph List
+Copyright 1997, 1998, 2002, 2007, 2010 Adobe Systems Incorporated.
+
+Includes the Zapf Dingbats Glyph List
+Copyright 2002, 2010 Adobe Systems Incorporated.
+
+Includes OSXAdapter
+Copyright (C) 2003-2007 Apple, Inc., All Rights Reserved
+
+
+Pdf4D, a Delphi port of Apache PDFBox
+
+Includes data of the Unicode Character Database (UnicodeData.txt and
+CompositionExclusions.txt, Unicode 16.0.0), in
+src/Encryption/Pdf4D.Encryption.UnicodeData.pas.
+Copyright (c) 1991-2024 Unicode, Inc. All rights reserved.
+Distributed under the Unicode License v3, https://www.unicode.org/license.txt
+
+Includes the Adobe Font Metrics (AFM) files of the 14 standard PDF fonts, as resources in src/Resources, with their
+MustRead.html (src/Resources/afm-MustRead.html). Copyright Adobe Systems Incorporated. See licenses/Adobe-AFM.txt.
+
+Includes the Adobe CMaps for PDF fonts, as resources in src/Resources.
+Copyright 1990-2009 Adobe Systems Incorporated. See licenses/Adobe-CMap-BSD.txt.
+
+Includes the Adobe Glyph List and the Zapf Dingbats Glyph List, as resources in src/Resources.
+Copyright Adobe Systems Incorporated. See licenses/Adobe-GlyphList-BSD.txt.
+
+Includes the font LiberationSans-Regular.ttf (Liberation Sans), as a resource in src/Resources.
+Digitized data copyright (c) 2010 Google Corporation; copyright (c) 2012 Red Hat, Inc.
+Licensed under the SIL Open Font License 1.1, see licenses/OFL-1.1-LiberationSans.txt.
+
+The test fonts in tests/fonts (see tests/fonts/manifest.csv for the source of each file) are
+not part of the Pdf4D library and are only used by the tests:
+- LiberationSans-Regular.ttf, JosefinSans-Italic.ttf, FoglihtenNo07.otf and SourceSansProBold.otf
+  are licensed under the SIL Open Font License 1.1, licenses/OFL-1.1.txt.
+  Josefin Sans: Copyright 2010 The Josefin Sans Project Authors. FoglihtenNo07: Copyright 2011-2024
+  Grzegorz Luk. Source Sans Pro: Copyright Adobe Systems Incorporated.
+- OpenSans-Regular.pfb (Open Sans) is licensed under the Apache License 2.0, LICENSE.
+  Open Sans: Digitized data copyright (c) 2010-2011, Google Corporation.
+- DejaVuSerifCondensed.pfb is licensed under the Bitstream Vera and DejaVu licence,
+  licenses/DejaVu-Bitstream-Vera.txt.
+
+Includes tables generated with a JDK (java.text.Normalizer and Character.getType, Unicode 15.0) from data of the
+Unicode Character Database, as a resource in src/Resources (tools/unicode/text-tables.txt).
+Copyright (c) 1991-2022 Unicode, Inc. All rights reserved.
+Distributed under the Unicode License v3, https://www.unicode.org/license.txt. See licenses/Unicode-3.0.txt.
+
+Includes the ICC profile CGATS001Compat-v2-micro.icc of Apache PDFBox (the profile that PDDeviceCMYK loads), as a resource in
+src/Resources. Its copyright tag says CC0 (public domain dedication).
+
+The ICC profiles in tests/icc (see tests/icc/manifest.csv) are only used by the tests: sRGB.icc is the profile of the PDFBox
+test resources, whose copyright tag says "no copyright, use freely"; the other profiles are ICC streams that the PDFs of the
+test corpus embed.
+
+Includes a port of src/core/jpg.js of pdf.js (release v6.5.438), in src/Codec/Pdf4D.Codec.Jpeg.pas.
+Copyright 2014 Mozilla Foundation. Licensed under the Apache License, Version 2.0. pdf.js forked that code from jpgjs by
+notmasteryet, https://github.com/notmasteryet/jpgjs.
+
+Includes an adaptation of the fancy upsampling (h2v1_fancy_upsample and h2v2_fancy_upsample) of jdsample.c of the Independent
+JPEG Group's libjpeg, in src/Codec/Pdf4D.Codec.Jpeg.pas. This software is based in part on the work of the Independent JPEG
+Group. The inverse DCT follows the Loeffler algorithm as pdf.js has it (which took it from the poppler project) and is covered by the
+pdf.js licence above.
+
+Includes a port of CCITTFaxDecoderStream of TwelveMonkeys ImageIO (as taken over by Apache PDFBox 3.0.8), in
+src/Codec/Pdf4D.Codec.CCITTFax.pas. Copyright (c) 2012, Harald Kuhr. Licensed under the BSD 3-Clause License, see
+licenses/TwelveMonkeys-BSD.txt.
+
+Pdf4D does not include Skia. The Skia backend (src/Render/Skia) uses System.Skia (Skia4Delphi) that ships with RAD Studio, and
+needs sk4d.dll or libsk4d.so, which the application brings. Skia is licensed under the BSD 3-Clause License, Skia4Delphi under
+the MIT License.
+
+Includes a port of tiny-skia v0.12.0 (https://github.com/linebender/tiny-skia), a Rust port of the CPU rasterizer of Skia,
+in src/Render/Native (the native render backend); each unit names the source files it ports. The reference images of tiny-skia in
+tests/reference/tiny-skia are only used by the tests. Copyright (c) 2011 Google Inc. All rights reserved. Copyright (c) 2020
+Yevhenii Reizner All rights reserved. Licensed under the BSD 3-Clause License, see licenses/tiny-skia-BSD-3-Clause.txt.

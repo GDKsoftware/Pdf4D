@@ -1,0 +1,624 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{6E0A5C3B-4D8F-4B7A-9C21-5F1D7A3E8B42}</ProjectGuid>
+        <MainSource>Pdf4D.Tests.dpr</MainSource>
+        <Base>True</Base>
+        <Config Condition="'$(Config)'==''">Debug</Config>
+        <FrameworkType>None</FrameworkType>
+        <Platform Condition="'$(Platform)'==''">Win32</Platform>
+        <ProjectVersion>20.3</ProjectVersion>
+        <TargetedPlatforms>1048579</TargetedPlatforms>
+        <AppType>Console</AppType>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Base' or '$(Base)'!=''">
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Win32' and '$(Base)'=='true') or '$(Base_Win32)'!=''">
+        <Base_Win32>true</Base_Win32>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Win64' and '$(Base)'=='true') or '$(Base_Win64)'!=''">
+        <Base_Win64>true</Base_Win64>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Linux64' and '$(Base)'=='true') or '$(Base_Linux64)'!=''">
+        <Base_Linux64>true</Base_Linux64>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Debug' or '$(Cfg_1)'!=''">
+        <Cfg_1>true</Cfg_1>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Release' or '$(Cfg_2)'!=''">
+        <Cfg_2>true</Cfg_2>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base)'!=''">
+        <DCC_DcuOutput>.\$(Platform)\$(Config)\dcu</DCC_DcuOutput>
+        <DCC_ExeOutput>.\$(Platform)\$(Config)</DCC_ExeOutput>
+        <DCC_E>false</DCC_E>
+        <DCC_F>false</DCC_F>
+        <DCC_K>false</DCC_K>
+        <DCC_N>false</DCC_N>
+        <DCC_S>false</DCC_S>
+        <DCC_ImageBase>00400000</DCC_ImageBase>
+        <DCC_Define>PDF4D_TESTS;$(DCC_Define)</DCC_Define>
+        <DCC_Namespace>System;Xml;Data;Datasnap;Web;Soap;$(DCC_Namespace)</DCC_Namespace>
+        <DCC_UnitSearchPath>..\src\Common;..\src\IO;..\src\Cos;..\src\Parser;..\src\Content;..\src\Filter;..\src\Crypto;..\src\Encryption;..\src\Model;..\src\Api;..\src\Resources;..\src\Text;..\src\FontBox;..\src\Font;..\src\Render;..\src\Viewer;..\src\Graphics;ThirdParty\DEC\Source;Support;$(BDS)\source\DUnitX;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <SanitizedProjectName>Pdf4D_Tests</SanitizedProjectName>
+        <DCC_Hints>true</DCC_Hints>
+        <DCC_Warnings>true</DCC_Warnings>
+        <VerInfo_Locale>1033</VerInfo_Locale>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base_Linux64)'!=''">
+        <DCC_Define>NO_ASM;$(DCC_Define)</DCC_Define>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base_Win32)'!=''">
+        <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;Bde;$(DCC_Namespace)</DCC_Namespace>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base_Win64)'!=''">
+        <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_1)'!=''">
+        <DCC_Define>DEBUG;$(DCC_Define)</DCC_Define>
+        <DCC_DebugInformation>2</DCC_DebugInformation>
+        <DCC_Optimize>false</DCC_Optimize>
+        <DCC_GenerateStackFrames>true</DCC_GenerateStackFrames>
+        <DCC_RemoteDebug>false</DCC_RemoteDebug>
+        <DCC_RangeChecking>true</DCC_RangeChecking>
+        <DCC_IntegerOverflowCheck>true</DCC_IntegerOverflowCheck>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_2)'!=''">
+        <DCC_LocalDebugSymbols>false</DCC_LocalDebugSymbols>
+        <DCC_Define>RELEASE;$(DCC_Define)</DCC_Define>
+        <DCC_SymbolReferenceInfo>0</DCC_SymbolReferenceInfo>
+        <DCC_DebugInformation>0</DCC_DebugInformation>
+    </PropertyGroup>
+    <ItemGroup>
+        <DelphiCompile Include="$(MainSource)">
+            <MainSource>MainSource</MainSource>
+        </DelphiCompile>
+        <DCCReference Include="Pdf4D.Tests.MemoryCheck.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.Log.Tests.pas"/>
+        <DCCReference Include="..\src\IO\Pdf4D.IO.RandomAccessRead.Tests.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.Utf8.Tests.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.ResourceData.pas"/>
+        <DCCReference Include="..\src\Resources\Pdf4D.Resources.GlyphList.pas"/>
+        <DCCReference Include="..\src\Resources\Pdf4D.Resources.Afm.pas"/>
+        <DCCReference Include="..\src\Resources\Pdf4D.Resources.CMap.pas"/>
+        <DCCReference Include="..\src\Resources\Pdf4D.Resources.Fonts.pas"/>
+        <DCCReference Include="..\src\Resources\Pdf4D.Resources.Unicode.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.UnicodeTables.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.UnicodeTables.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.TextPosition.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.TextPositionComparator.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.IterativeMergeSort.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.LegacyStreamEngine.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.TextPosition.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.LegacyStreamEngine.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.GlyphQuad.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.GlyphQuad.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.Layout.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.Layout.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.PositionedText.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.PositionedText.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.PositionStripper.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.PositionStripper.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.ChunkedSortedList.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.OverlapColumn.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.OverlapColumn.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.Stripper.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.Stripper.Collect.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.Stripper.Tests.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.TimSort.pas"/>
+        <DCCReference Include="..\src\Text\Pdf4D.Text.TimSort.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Encoding.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Encoding.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Encoding.Tables.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.GlyphList.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Encoding.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.GlyphList.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.CMap.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.CMapParser.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.CMapManager.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.CMapParser.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.CMapManager.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.BoundingBox.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Afm.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.AfmParser.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Standard14.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.AfmParser.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Standard14.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.FontBoxFont.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.DataStream.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Tables.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Font.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Glyph.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Cmap.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Post.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Vertical.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Parser.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Collection.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TestFonts.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TrueTypeBuilder.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Parser.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Cmap.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Post.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Vertical.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Collection.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Glyph.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.DataInput.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.StandardStrings.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.Charset.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.Encoding.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.Font.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.Parser.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.Type1FontUtil.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.CharStringWidth.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.CharStringReaders.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.CharStringPath.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Pfb.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Type1.Lexer.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Type1.Parser.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Type1.Font.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.OpenType.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.CffBuilder.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.CffParseOutcome.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.Parser.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Cff.CID.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.CharStringWidth.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.CharStringPath.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.Type1.Font.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.OpenType.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Descriptor.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Provider.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Mapper.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.MapperImpl.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.FontProvider.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Descriptor.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.MapperImpl.Tests.pas"/>
+        <DCCReference Include="..\src\FontBox\Pdf4D.FontBox.TrueType.Headers.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.DirFinder.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.FileSystemProvider.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.FileSystemProvider.Tests.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.FloatGuard.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.FloatGuard.Tests.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.Matrix.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.Matrix.Tests.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.Quad.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.Quad.Tests.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.Path.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.Path.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Bitmap.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Bitmap.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Device.Interfaces.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.ClipPath.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.ClipPath.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.StrokeNormalizer.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.StrokeNormalizer.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Options.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Renderer.Interfaces.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.SoftMaskPaint.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Options.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.CancelToken.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.CancelToken.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Scalar.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Scalar.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.CompilerCanary.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Wide.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Wide.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Geometry.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Geometry.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Transform.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Transform.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.PathGeometry.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.PathGeometry.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Path.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Path.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Dash.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Dash.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Stroker.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Stroker.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Stage.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Color.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Color.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.BlendMode.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.BlendMode.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.FixedPoint.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.FixedPoint.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.AlphaRuns.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.AlphaRuns.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Blitter.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Blitter.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Path64.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Edge.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.EdgeClipper.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.EdgeBuilder.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.EdgeBuilder.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.EdgeClipper.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Scan.Hairline.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Scan.HairlineAntiAlias.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Scan.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Scan.AntiAlias.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Pipeline.Context.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Pipeline.Highp.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Pipeline.Lowp.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Pixmap.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Mask.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Shader.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Pipeline.Blitter.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Pipeline.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Pipeline.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Pipeline.Lowp.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Shader.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TinySkiaImages.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TinySkiaImages.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.Fill.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.Hairline.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.Pixmap.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.Stroke.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.Dash.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.Mask.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Painter.Pattern.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Conversion.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Conversion.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.ClipMask.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Limits.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Device.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Backend.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.DeviceContract.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Device.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Backend.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RenderGroups.Base.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RenderSoftMasks.Base.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RenderTiling.Base.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.RenderNative.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RenderCompare.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RenderCompare.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RenderGolden.Base.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.RenderGolden.Native.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.RenderPerformance.Native.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RecordingBlitter.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Scan.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Scan.Hairline.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.GraphicsEngine.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Operators.Color.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Operators.Path.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Operators.Image.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Operators.State.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.GraphicsEngine.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageTransform.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageTransform.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.GlyphCache.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.GlyphCache.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Renderer.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.GroupDevice.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.GroupDevice.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.ImageScaler.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.ImageScaler.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.OptionalContent.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.TilingPaint.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.GraphicsDocuments.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.Paths.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.Residual.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.Text.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.Images.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.Groups.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.SoftMask.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.SoftMaskPaint.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Context.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Axial.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Radial.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Triangle.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Patch.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Function.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.ShadingBuilder.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Axial.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Radial.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Triangle.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Patch.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Shading.Function.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.Shading.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.PatternDocuments.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.TilingPaint.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.Pattern.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.OptionalContent.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.PageDrawer.Annotations.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Limits.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Pdf4D.Render.Renderer.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Types.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.ResourceStrings.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.ViewTransform.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.ViewTransform.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.ViewLayout.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.ViewLayout.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Tiles.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Tiles.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Cache.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Cache.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.PageText.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.PageText.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.TextMatcher.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.TextMatcher.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Dispatcher.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Worker.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.ManualDispatcher.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Worker.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Session.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.FakeSession.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.ViewerFuzz.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Session.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Backend.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Overlay.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Document.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TestDocument.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Document.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Overlay.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Painter.Interfaces.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.PageViewController.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RecordingPainter.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.PageViewController.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.PageViewController.Input.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.ThumbnailsController.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.ThumbnailsController.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Print.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Print.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Commands.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.Commands.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.SearchBarModel.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.SearchBarModel.Tests.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.PasswordRetry.pas"/>
+        <DCCReference Include="..\src\Viewer\Pdf4D.Viewer.PasswordRetry.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Function.PostScript.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Function.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.Functions.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Function.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Function.PostScript.Tests.pas"/>
+        <DCCReference Include="..\src\Resources\Pdf4D.Resources.Icc.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Icc.Profile.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Icc.Transform.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.IccBuilder.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Icc.Profile.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Icc.Transform.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.Device.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.IccBased.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.Factory.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.Pattern.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.Cie.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.Special.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Pattern.pas"/>
+        <DCCReference Include="..\src\Codec\Pdf4D.Codec.Jpeg.pas"/>
+        <DCCReference Include="..\src\Codec\Pdf4D.Codec.Jpeg.Tests.pas"/>
+        <DCCReference Include="..\src\Codec\Pdf4D.Codec.CCITTFax.pas"/>
+        <DCCReference Include="..\src\Codec\Pdf4D.Codec.CCITTFax.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Image.SampledReader.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Image.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.LineDash.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Shading.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.SoftMask.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.State.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.ColorBuilder.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.ColorSpaceReferences.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.Cie.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.Special.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Color.IccBased.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Png.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Png.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.PageSpace.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Images.Interfaces.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.GraphicsCollector.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Images.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Interfaces.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Text.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Annotations.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Json.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Json.Text.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.PageSpace.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Images.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Text.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Content.Annotations.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Shapes.Tests.pas"/>
+        <DCCReference Include="..\src\Extract\Pdf4D.Extract.Json.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.Png.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.Png.Tests.pas"/>
+        <DCCReference Include="..\src\Graphics\Pdf4D.Graphics.Image.SampledReader.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RecordingDevice.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RecordingDevice.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Base.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Base.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Simple.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Type1.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Type1C.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.TrueType.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.CIDFont.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.CIDFontType0.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.CIDFontType2.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Type3.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Type0.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Factory.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TextDocuments.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.ViewerDocuments.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Type1.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.GlyphPath.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Type1C.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.TrueType.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.CIDFontType2.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.ToUnicodeCache.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Type0.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.CIDFontType0.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Type3.Tests.pas"/>
+        <DCCReference Include="..\src\Font\Pdf4D.Font.Factory.Tests.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.ResourceData.Tests.pas"/>
+        <DCCReference Include="..\src\Cos\Pdf4D.Cos.Float.Tests.pas"/>
+        <DCCReference Include="..\src\Cos\Pdf4D.Cos.Name.Tests.pas"/>
+        <DCCReference Include="..\src\Cos\Pdf4D.Cos.PdfDocEncoding.Tests.pas"/>
+        <DCCReference Include="..\src\Cos\Pdf4D.Cos.PdfString.Tests.pas"/>
+        <DCCReference Include="..\src\Cos\Pdf4D.Cos.Dictionary.Tests.pas"/>
+        <DCCReference Include="..\src\Cos\Pdf4D.Cos.Document.Tests.pas"/>
+        <DCCReference Include="..\src\Filter\Pdf4D.Filter.Tests.Support.pas"/>
+        <DCCReference Include="..\src\Filter\Pdf4D.Filter.Factory.Tests.pas"/>
+        <DCCReference Include="..\src\Filter\Pdf4D.Filter.Flate.Tests.pas"/>
+        <DCCReference Include="..\src\Filter\Pdf4D.Filter.LZW.Tests.pas"/>
+        <DCCReference Include="..\src\Filter\Pdf4D.Filter.ASCII85.Tests.pas"/>
+        <DCCReference Include="..\src\Filter\Pdf4D.Filter.ASCIIHex.Tests.pas"/>
+        <DCCReference Include="..\src\Filter\Pdf4D.Filter.RunLength.Tests.pas"/>
+        <DCCReference Include="..\src\Filter\Pdf4D.Filter.Predictor.Tests.pas"/>
+        <DCCReference Include="..\src\Cos\Pdf4D.Cos.Stream.Tests.pas"/>
+        <DCCReference Include="..\src\Parser\Pdf4D.Parser.Base.Tests.pas"/>
+        <DCCReference Include="..\src\Parser\Pdf4D.Parser.ContentStream.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.PdfBuilder.pas"/>
+        <DCCReference Include="..\src\Parser\Pdf4D.Parser.XrefTrailerResolver.Tests.pas"/>
+        <DCCReference Include="..\src\Parser\Pdf4D.Parser.Xref.Tests.pas"/>
+        <DCCReference Include="..\src\Parser\Pdf4D.Parser.ObjectStream.Tests.pas"/>
+        <DCCReference Include="..\src\Parser\Pdf4D.Parser.Pdf.Tests.pas"/>
+        <DCCReference Include="..\src\Parser\Pdf4D.Parser.BruteForce.Tests.pas"/>
+        <DCCReference Include="..\src\Crypto\Pdf4D.Crypto.RC4.Tests.pas"/>
+        <DCCReference Include="..\src\Crypto\Pdf4D.Crypto.AES.Tests.pas"/>
+        <DCCReference Include="..\src\Encryption\Pdf4D.Encryption.StandardSecurityHandler.Tests.pas"/>
+        <DCCReference Include="..\src\Encryption\Pdf4D.Encryption.Exemptions.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.DateConverter.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.DateConverter.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Rectangle.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.SharedInstance.pas"/>
+        <DCCReference Include="..\src\Common\Pdf4D.Common.SharedInstance.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.DocumentContext.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.DocumentContext.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Page.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Annotation.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.OptionalContent.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.MarkedContent.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.PageTree.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.DocumentInformation.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.DocumentCatalog.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Document.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Tests.Support.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.PageTree.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Page.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Annotation.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.OptionalContent.Tests.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.GraphicsState.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Resources.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.FormXObject.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.ExtendedGraphicsState.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.GraphicsState.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Resources.Tests.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.StreamEngine.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.OperatorProcessor.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.Operators.Text.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.Operators.State.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.Operators.DrawObject.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.Operators.MarkedContent.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.StreamEngine.Tests.pas"/>
+        <DCCReference Include="..\src\Content\Pdf4D.Content.StreamEngine.Hooks.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Document.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.TreeWalker.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.NameTree.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.NumberTree.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.DestinationResolver.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Destination.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.OutlineItem.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Outline.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.PageLabels.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.EmbeddedFile.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Signature.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Field.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.AcroForm.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Field.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Signature.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.NameTree.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.PageLabels.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.Outline.Tests.pas"/>
+        <DCCReference Include="..\src\Model\Pdf4D.Model.EmbeddedFile.Tests.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.TextOptions.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.TextLayout.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Document.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Page.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Outline.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Signature.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Field.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Attachment.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.GuardedWriter.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.DocumentModel.Interfaces.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.DocumentHandle.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.TextLayout.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Page.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.OutlineItem.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Signature.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Field.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Attachment.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Document.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Document.Tests.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Signature.Tests.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Text.Tests.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.TextLayout.Tests.pas"/>
+        <DCCReference Include="..\src\Api\Pdf4D.Api.Links.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.Corpus.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.StructureDump.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.Golden.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.Golden.Comparer.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.Golden.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.Fuzz.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.Robustness.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.RenderRobustness.Base.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.RenderRobustness.Native.Tests.pas"/>
+        <DCCReference Include="..\src\Render\Native\Pdf4D.Render.Native.Device.Hostile.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TextDump.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TextGolden.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.TextGolden.Comparer.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.TextGolden.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.PositionDump.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.PositionGolden.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.PositionGolden.Comparer.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.PositionGolden.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.ImageLocations.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.ImageLocations.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.PdfBoxText.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.Signatures.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.ContentModel.Tests.pas"/>
+        <DCCReference Include="Support\Pdf4D.Tests.JsonDocuments.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.JsonExport.Tests.pas"/>
+        <DCCReference Include="Acceptance\Pdf4D.Tests.TextRobustness.Tests.pas"/>
+        <BuildConfiguration Include="Base">
+            <Key>Base</Key>
+        </BuildConfiguration>
+        <BuildConfiguration Include="Debug">
+            <Key>Cfg_1</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
+        <BuildConfiguration Include="Release">
+            <Key>Cfg_2</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Delphi.Personality.12</Borland.Personality>
+        <Borland.ProjectType>Application</Borland.ProjectType>
+        <BorlandProject>
+            <Delphi.Personality>
+                <Source>
+                    <Source Name="MainSource">Pdf4D.Tests.dpr</Source>
+                </Source>
+            </Delphi.Personality>
+            <Platforms>
+                <Platform value="Linux64">True</Platform>
+                <Platform value="Win32">True</Platform>
+                <Platform value="Win64">True</Platform>
+            </Platforms>
+        </BorlandProject>
+        <ProjectFileVersion>12</ProjectFileVersion>
+    </ProjectExtensions>
+    <Import Project="$(BDS)\Bin\CodeGear.Delphi.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')"/>
+    <Import Project="$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj" Condition="Exists('$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj')"/>
+</Project>

@@ -1,0 +1,3 @@
+file: pdf/signed.pdf
+signature: Signature1 | Adobe.PPKLite | adbe.pkcs7.detached | First signer | Pdf4D test (First signer) | Hengelo | test@example.com | 2026-03-04T10:01:30+02:00 | 0 1361 5459 814 | 2048 0508c13d18e3995d3350529f39ad81253858c61b25459c0fb335605eab3a9f48 | covers
+signed: 1
