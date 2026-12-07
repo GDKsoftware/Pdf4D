@@ -107,7 +107,6 @@ type
   TPdfLinkClickEvent = procedure(Sender: TObject; const Link: TPdfLink) of object;
   TPdfOpenErrorEvent = procedure(Sender: TObject; const Kind: TPdfOpenErrorKind; const Message: string) of object;
   TPdfLogNotifyEvent = procedure(Sender: TObject; const Level: TPdfLogLevel; const Message: string) of object;
-  TPdfPrintFailedEvent = procedure(Sender: TObject; const Message: string) of object;
 
   // A switch that an owner turns off when it dies, and that closures it handed out check before they touch the owner. Shared by a session
   // with the jobs and results it started, and by a dialog with the print job it frees late: nothing that finds it off is delivered.

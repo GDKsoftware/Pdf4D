@@ -115,7 +115,7 @@ type
 
   IPdfRenderBackend = interface
     ['{5B9E2D71-0A4C-4E38-9F16-D3C87A2B4E05}']
-    // 'Skia', later 'Native'
+    // Short identifier of the backend: 'Native' for TPdfNativeBackend, 'Skia' for TPdfSkiaBackend; test doubles return their own label
     function Name: string;
     // Raises EArgumentOutOfRangeException when Width or Height < 1 or Width * Height > MaxBitmapPixels
     function CreateRasterDevice(const Width, Height: Integer): IPdfRasterDevice;

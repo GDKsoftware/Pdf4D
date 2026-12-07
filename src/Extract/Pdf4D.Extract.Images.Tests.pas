@@ -124,6 +124,9 @@ type
     procedure TestOversizedImageIsDownscaled;
 
     [Test]
+    procedure TestPlacementThatIsNotDecodedHasFormatNone;
+
+    [Test]
     procedure TestUndecodableImageGivesErrorData;
 
     [Test]
@@ -529,6 +532,28 @@ begin
     Assert.AreEqual<Integer>(2, Width);
     Assert.AreEqual<Integer>(2, Height);
     Assert.AreEqual<Integer>(4, Collector.Images[1].PixelWidth, 'The listing keeps the size of the image');
+  finally
+    Collector.Free;
+  end;
+end;
+
+procedure TPdfImagesTests.TestPlacementThatIsNotDecodedHasFormatNone;
+begin
+  var Document := TPdfDocument.Load(TCorpus.PdfPath(FiltersFile));
+  var ModelPage: IPdfPageModel;
+  Assert.IsTrue(Supports(Document.Page(0), IPdfPageModel, ModelPage));
+
+  const Collector = TPdfGraphicsCollector.Create(0);
+  try
+    // Only placement 1 is decoded; placement 0 is listed but not decoded, and must not read as a JPEG (the first member of the enum)
+    Collector.DecodeIndex := 1;
+    Collector.ProcessPage(ModelPage.ModelPage);
+
+    Assert.AreEqual<Integer>(Length(Collector.Images), Length(Collector.Data), 'The data is aligned with the placements');
+    const NotDecoded = Collector.Data[0];
+    Assert.AreEqual<Integer>(Ord(TPdfImageDataFormat.None), Ord(NotDecoded.Format), 'Format of the placement that is not decoded');
+    Assert.AreEqual('', NotDecoded.Error, 'A placement that is not decoded has no error');
+    Assert.AreEqual<Integer>(0, Length(NotDecoded.Bytes));
   finally
     Collector.Free;
   end;
