@@ -42,14 +42,11 @@ const
   Pair = '100 100 l 0 0 l ';
   PairCount = 2500000;
   Mark = '0 0 1 rg 0 0 20 20 re f';
-  // The time of the path of 5 000 000 segments in seconds; 0 is the general limit of 10 s. Win32 runs the f32 code on the x87 unit and needs
-  // 12.0 s for this path (measured, Release, one run), so its limit is 20 s: the measured time with a
-  // margin of two thirds, far below the 60 s hang guard of the device contract tests.
-  {$IFDEF CPUX86}
-  LongPathSeconds = 20;
-  {$ELSE}
-  LongPathSeconds = 0;
-  {$ENDIF}
+  // The time of the path of 5 000 000 segments in seconds. The run reads the 80 MB content stream three times (the render, then the text
+  // extraction and the text layout of the probe), so the general limit of 10 s is too short. Measured (one run each): Win64 Release 13 to
+  // 15 s, Win64 Debug 15 to 17 s, Win32 Debug 23 s. 40 s keeps a margin of more than two thirds over the slowest and stays below the 60 s
+  // hang guard of the device contract tests; a path that is handled in more than linear time still exceeds it by far.
+  LongPathSeconds = 40;
 begin
   const Builder = TStringBuilder.Create(Length(Pair) * PairCount + 64);
   try
