@@ -64,6 +64,12 @@ type
     procedure TestAttachmentGivesDataAndSize;
 
     [Test]
+    procedure TestPlainDocumentHasNoOutlineFieldsOrAttachments;
+
+    [Test]
+    procedure TestEmptyOutlineFormAndEmbeddedFilesGiveFalse;
+
+    [Test]
     procedure TestPageLabels;
 
     [Test]
@@ -324,6 +330,7 @@ begin
     Builder.AddObject(4, '<< /Title (Chapter) /Parent 3 0 R /First 5 0 R /Last 5 0 R /Dest [11 0 R /Fit] >>');
     Builder.AddObject(5, '<< /Title (Section) /Parent 4 0 R /Dest [10 0 R /Fit] >>');
     var Document := LoadFromMemory(Builder);
+    Assert.IsTrue(Document.HasOutline);
     var Items := Document.Outline;
     var Children := Items[0].Children;
 
@@ -354,6 +361,7 @@ begin
     const Fields = Document.Fields;
 
     Assert.AreEqual<Integer>(3, Length(Fields));
+    Assert.IsTrue(Document.HasFields);
     Assert.AreEqual('good', Fields[0].Name);
     Assert.AreEqual('good', Fields[0].FullyQualifiedName);
     Assert.AreEqual(TPdfFieldKind.Text, Fields[0].Kind);
@@ -376,6 +384,7 @@ begin
     Builder.AddObject(4, '<< /Type /Filespec /F (a.txt) /Desc (A description) /EF << /F 5 0 R >> >>');
     Builder.AddStreamObject(5, '/Type /EmbeddedFile /Params << /Size 5 >>', TEncoding.ASCII.GetBytes('hello'));
     var Document := LoadFromMemory(Builder);
+    Assert.IsTrue(Document.HasAttachments);
     var Attachments := Document.Attachments;
 
     Document := nil;
@@ -387,6 +396,44 @@ begin
     Assert.IsTrue(Attachments[0].TryGetSize(Size));
     Assert.AreEqual<Int64>(5, Size);
     Assert.AreEqual('hello', TEncoding.ASCII.GetString(Attachments[0].Data));
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TApiDocumentTests.TestPlainDocumentHasNoOutlineFieldsOrAttachments;
+begin
+  const Builder = TModelTestDocuments.NewBuilderWithPages(1, '');
+  try
+    const Document = LoadFromMemory(Builder);
+
+    Assert.IsFalse(Document.HasOutline);
+    Assert.IsFalse(Document.HasFields);
+    Assert.IsFalse(Document.HasAttachments);
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TApiDocumentTests.TestEmptyOutlineFormAndEmbeddedFilesGiveFalse;
+begin
+  const Builder = TModelTestDocuments.NewBuilderWithPages(1, '/Outlines 3 0 R /AcroForm 4 0 R /Names << /EmbeddedFiles 5 0 R >>');
+  try
+    Builder.AddObject(3, '<< /Type /Outlines /Count 0 >>');
+    Builder.AddObject(4, '<< /Fields [] >>');
+    Builder.AddObject(5, '<< /Names [] >>');
+    const Document = LoadFromMemory(Builder);
+
+    const Outline = Document.Outline;
+    const Fields = Document.Fields;
+    const Attachments = Document.Attachments;
+
+    Assert.IsFalse(Document.HasOutline);
+    Assert.AreEqual<Integer>(0, Length(Outline));
+    Assert.IsFalse(Document.HasFields);
+    Assert.AreEqual<Integer>(0, Length(Fields));
+    Assert.IsFalse(Document.HasAttachments);
+    Assert.AreEqual<Integer>(0, Length(Attachments));
   finally
     Builder.Free;
   end;

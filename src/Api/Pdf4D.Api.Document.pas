@@ -51,9 +51,13 @@ type
     function Info: IPdfDocumentInfo;
     function XmpMetadata: TBytes;
     function Outline: TArray<IPdfOutlineItem>;
+    function HasOutline: Boolean;
     function Fields: TArray<IPdfField>;
+    function HasFields: Boolean;
     function Attachments: TArray<IPdfAttachment>;
+    function HasAttachments: Boolean;
     function Signatures: TArray<IPdfSignature>;
+    function HasSignature: Boolean;
     function CosDocument: TCosDocument;
     function ExtractText: string; overload;
     function ExtractText(const Options: TPdfTextOptions): string; overload;
@@ -79,6 +83,10 @@ uses
   Pdf4D.Model.AcroForm,
   Pdf4D.Model.Outline,
   Pdf4D.Model.DocumentInformation;
+
+const
+  FieldsNotListed = 'The fields of the form cannot be listed: %s';
+  SignaturesNotListed = 'The signatures of the form cannot be listed: %s';
 
 type
   // A copy of the permissions of the inner layer, so that it does not depend on the document
@@ -421,6 +429,16 @@ begin
   end;
 end;
 
+function TPdfDocument.HasOutline: Boolean;
+begin
+  const Document = FHandle.Document;
+  const Catalog = Document.Catalog;
+
+  var Root: TPDDocumentOutline;
+  const HasRoot = Catalog.TryGetOutline(Root);
+  Result := (HasRoot and Root.HasChildren);
+end;
+
 // One bad field does not end the listing of the others, but a form whose field list cannot be made is empty
 function TPdfDocument.Fields: TArray<IPdfField>;
 begin
@@ -437,8 +455,32 @@ begin
   except
     on Failure: EPdfException do
     begin
-      FHandle.Log.Error('The fields of the form cannot be listed: %s', [Failure.Message]);
+      FHandle.Log.Error(FieldsNotListed, [Failure.Message]);
       Result := nil;
+    end;
+  end;
+end;
+
+// Like Fields: a form whose field list cannot be made has no fields
+function TPdfDocument.HasFields: Boolean;
+begin
+  const Document = FHandle.Document;
+  const Catalog = Document.Catalog;
+
+  var Form: TPDAcroForm;
+  if not Catalog.TryGetAcroForm(Form) then
+  begin
+    Exit(False);
+  end;
+
+  try
+    const FormFields = Form.Fields;
+    Result := (Length(FormFields) > 0);
+  except
+    on Failure: EPdfException do
+    begin
+      FHandle.Log.Error(FieldsNotListed, [Failure.Message]);
+      Result := False;
     end;
   end;
 end;
@@ -446,6 +488,13 @@ end;
 function TPdfDocument.Attachments: TArray<IPdfAttachment>;
 begin
   Result := TPdfAttachment.Wrap(FHandle, FHandle.Document.GetEmbeddedFiles);
+end;
+
+function TPdfDocument.HasAttachments: Boolean;
+begin
+  const Document = FHandle.Document;
+  const EmbeddedFiles = Document.GetEmbeddedFiles;
+  Result := (Length(EmbeddedFiles) > 0);
 end;
 
 // Like Fields: a form whose field tree cannot be made gives no signatures
@@ -456,8 +505,23 @@ begin
   except
     on Failure: EPdfException do
     begin
-      FHandle.Log.Error('The signatures of the form cannot be listed: %s', [Failure.Message]);
+      FHandle.Log.Error(SignaturesNotListed, [Failure.Message]);
       Result := nil;
+    end;
+  end;
+end;
+
+// Like Signatures: a form whose field tree cannot be made counts as not signed
+function TPdfDocument.HasSignature: Boolean;
+begin
+  const Document = FHandle.Document;
+  try
+    Result := Document.HasSignatureDictionary;
+  except
+    on Failure: EPdfException do
+    begin
+      FHandle.Log.Error(SignaturesNotListed, [Failure.Message]);
+      Result := False;
     end;
   end;
 end;

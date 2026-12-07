@@ -65,6 +65,8 @@ type
     // Port of getSignatureDictionaries: the /V dictionary of each signature field that has one, in the order of
     // GetSignatureFields. The fields own the signatures.
     function GetSignatureDictionaries: TArray<TPDSignature>;
+    // True when GetSignatureDictionaries is not empty, without reading the signature fields after the first signed one
+    function HasSignatureDictionary: Boolean;
 
     property CosDocument: TCosDocument read FCosDocument;
     // Shared by the catalog, the page tree and the pages. The document owns it and frees it before the TCosDocument.
@@ -230,6 +232,19 @@ begin
   finally
     Found.Free;
   end;
+end;
+
+function TPDDocument.HasSignatureDictionary: Boolean;
+begin
+  for var Field in GetSignatureFields do
+  begin
+    var Signature: TPDSignature;
+    if Field.TryGetSignature(Signature) then
+    begin
+      Exit(True);
+    end;
+  end;
+  Result := False;
 end;
 
 function TPDDocument.GetIsEncrypted: Boolean;

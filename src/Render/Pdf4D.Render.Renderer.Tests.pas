@@ -178,7 +178,11 @@ type
     function Outline: TArray<IPdfOutlineItem>;
     function Fields: TArray<IPdfField>;
     function Attachments: TArray<IPdfAttachment>;
+    function HasOutline: Boolean;
+    function HasFields: Boolean;
+    function HasAttachments: Boolean;
     function Signatures: TArray<IPdfSignature>;
+    function HasSignature: Boolean;
     function ExtractText: string; overload;
     function ExtractText(const Options: TPdfTextOptions): string; overload;
     procedure WriteText(const Writer: TTextWriter; const Options: TPdfTextOptions);
@@ -342,6 +346,26 @@ end;
 function TUnrelatedDocument.Signatures: TArray<IPdfSignature>;
 begin
   Result := nil;
+end;
+
+function TUnrelatedDocument.HasSignature: Boolean;
+begin
+  Result := False;
+end;
+
+function TUnrelatedDocument.HasOutline: Boolean;
+begin
+  Result := False;
+end;
+
+function TUnrelatedDocument.HasFields: Boolean;
+begin
+  Result := False;
+end;
+
+function TUnrelatedDocument.HasAttachments: Boolean;
+begin
+  Result := False;
 end;
 
 function TUnrelatedDocument.ExtractText: string;
