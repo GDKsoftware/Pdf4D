@@ -216,6 +216,9 @@ const
   FileCount = 50;
   MutationsPerFile = 20;
   MaxMutationSeconds = 10;
+  // A render of a mutated corpus file takes longer: a mutation of PDFBOX-3949 took 8 to 9 s in a Win64 Debug run on its
+  // own and more than 10 s under load
+  MaxRenderMutationSeconds = 30;
   MaxOverwriteBytes = 64;
   MaxDuplicatedBytes = 4096;
   MaxReportedFailures = 20;
@@ -1285,6 +1288,11 @@ begin
       RandSeed := FileSeed;
 
       var MutationCount := MutationsPerFile;
+      var MutationSeconds := 0;
+      if Work = TFuzzWork.Render then
+      begin
+        MutationSeconds := MaxRenderMutationSeconds;
+      end;
       {$IFDEF DEBUG}
       if Work = TFuzzWork.Render then
       begin
@@ -1295,7 +1303,7 @@ begin
       begin
         const Kind = TMutationKind(Index mod (Ord(High(TMutationKind)) + 1));
         const Mutated = TMutator.Mutate(Source, Kind);
-        Campaign.Run(Format('%s seed %d mutation %d (%s)', [FileName, FileSeed, Index, KindNames[Kind]]), Mutated, Password, Work);
+        Campaign.Run(Format('%s seed %d mutation %d (%s)', [FileName, FileSeed, Index, KindNames[Kind]]), Mutated, Password, Work, MutationSeconds);
       end;
     end;
     Campaign.AssertNoFailures;
