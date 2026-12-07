@@ -2,6 +2,7 @@
 
 <img src="assets/logo.png" align="right" width="128" alt="Pdf4D logo"/>
 
+[![Release](https://img.shields.io/github/v/release/GDKsoftware/Pdf4D?color=002151)](https://github.com/GDKsoftware/Pdf4D/releases)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-65BA13)](LICENSE)
 ![Delphi](https://img.shields.io/badge/Delphi-12%2B-002151)
 ![Platforms](https://img.shields.io/badge/platforms-Win32%20%7C%20Win64%20%7C%20Linux64-65BA13)
