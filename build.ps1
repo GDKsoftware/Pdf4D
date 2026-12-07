@@ -412,6 +412,9 @@ function Invoke-Tests($TestProject, [string]$TargetPlatform) {
 Test-NoInitializationSections
 Test-LayerBoundaries
 
+# Every test project compiles the AES tests against DEC; the script downloads it only when tests\ThirdParty\DEC is missing
+& (Join-Path $PSScriptRoot 'tools\fetch-dec.ps1')
+
 $platforms = if ($Platform -eq 'All') { @('Win32', 'Win64', 'Linux64') } else { @($Platform) }
 
 if ($platforms -contains 'Linux64') {
