@@ -38,6 +38,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfNativeBackendTests = class
   private
     function NewLongPath(const VerbCount: Integer): TPdfPath;

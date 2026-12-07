@@ -22,6 +22,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TOverlapColumnTests = class
   private
     class function CompareIntegers(const Left, Right: Integer): Integer; static;

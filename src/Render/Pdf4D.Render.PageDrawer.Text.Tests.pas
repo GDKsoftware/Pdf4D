@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerTextTests = class
   private
     const Tolerance: Single = 0.01;

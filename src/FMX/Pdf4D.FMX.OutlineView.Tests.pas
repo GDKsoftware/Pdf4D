@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdf4DOutlineViewTests = class
   private
     FHost: TFmxTestHost;

@@ -104,6 +104,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Fuzz')]
   TTextRobustnessTests = class
   strict private
     const ToUnicodeSource = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap ' +

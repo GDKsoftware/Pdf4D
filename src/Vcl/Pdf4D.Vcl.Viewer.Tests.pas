@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdf4DViewerTests = class
   private
     FHost: TVclTestHost;

@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfPageTextTests = class
   private
     FStreams: TObjectList<TStream>;

@@ -18,6 +18,7 @@ uses
 type
   // The tests only look at folders that they make themselves, never at the fonts of the machine
   [TestFixture]
+  [Category('Core')]
   TFileSystemFontProviderTests = class
   private
     const LiberationSans = 'LiberationSans-Regular.ttf';

@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdf4DCustomDocumentTests = class
   private
     FBench: TDocumentBench;

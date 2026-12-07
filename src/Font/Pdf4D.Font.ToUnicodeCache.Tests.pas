@@ -14,6 +14,7 @@ uses
 type
   // Fonts that share one /ToUnicode stream parse it, and charge its mappings to the document, once
   [TestFixture]
+  [Category('Core')]
   TToUnicodeCacheTests = class
   private
     FModels: TModelTestDocuments;

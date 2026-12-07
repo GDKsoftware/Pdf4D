@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Extended')]
   TStandardSecurityHandlerTests = class
   private
     // The folder with the test corpus. PDF4D_CORPUS names it; without that the folders above the test program are searched,
@@ -122,6 +123,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TAccessPermissionTests = class
   public
     [Test]
@@ -145,6 +147,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TSaslPrepTests = class
   public
     [Test]

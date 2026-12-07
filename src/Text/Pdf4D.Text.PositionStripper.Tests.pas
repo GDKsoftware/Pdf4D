@@ -29,6 +29,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Extended')]
   TPdfPositionStripperTests = class
   private
     const OneLine = 'BT /F1 12 Tf 100 700 Td (Factuur) Tj 44.016 0 Td (2024-0815) Tj ET';

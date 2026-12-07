@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsScalarTests = class
   private
     FZero: Single;

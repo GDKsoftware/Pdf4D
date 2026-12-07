@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TSoftMaskBuilderTests = class
   private
     const Size = 4;
@@ -64,6 +65,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TImageTransferTests = class
   private
     FBuilder: TFunctionTestBuilder;

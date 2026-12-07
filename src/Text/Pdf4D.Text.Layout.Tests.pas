@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfTextLayoutTests = class
   private
     const BedragWidth = 38.688;

@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPostScriptFunctionTests = class
   private
     FBuilder: TFunctionTestBuilder;

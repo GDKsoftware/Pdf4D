@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTrueTypeCollectionTests = class
   private
     const LiberationSans = 'LiberationSans-Regular.ttf';

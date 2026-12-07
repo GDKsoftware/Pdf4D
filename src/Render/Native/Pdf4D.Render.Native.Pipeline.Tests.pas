@@ -52,6 +52,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TTsPipelineTests = class
   private
     FFloatState: TTsFloatState;

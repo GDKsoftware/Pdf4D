@@ -1,0 +1,152 @@
+{
+  "$comment": "Which code each fixture of the category Corpus tests, for build.ps1 -Quick. A path is a folder, a file or a pattern with *; a changed file that matches a path of a fixture selects that fixture. A changed file under alwaysAll selects every Corpus fixture, and so does a changed source unit under src (not a .Tests.pas) or a changed file under tests/golden that no path covers, unless it is under noCorpus. build.ps1 checks that the fixtures listed here and the [Category('Corpus')] fixtures are the same. See docs/building.md.",
+  "alwaysAll": [
+    "src/Common",
+    "src/IO",
+    "src/Cos",
+    "src/Parser",
+    "src/Filter",
+    "src/Crypto",
+    "src/Encryption",
+    "src/Model",
+    "src/Api",
+    "src/Resources",
+    "src/Content",
+    "tests/Support",
+    "tests/corpus"
+  ],
+  "noCorpus": [
+    "src/Viewer",
+    "src/Vcl",
+    "src/FMX"
+  ],
+  "fixtures": [
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.ContentModel.Tests.TContentModelTests",
+      "paths": [
+        "src/Extract",
+        "src/Text",
+        "src/Font",
+        "src/FontBox",
+        "tests/Acceptance/Pdf4D.Tests.ContentModel.Tests.pas"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.Golden.Tests.TGoldenTests",
+      "paths": [
+        "tests/Acceptance/Pdf4D.Tests.Golden.Tests.pas",
+        "tests/golden/*.dump.txt"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.ImageLocations.Tests.TPdfImageLocationsTests",
+      "paths": [
+        "src/Extract",
+        "src/Graphics",
+        "src/Codec",
+        "tests/Acceptance/Pdf4D.Tests.ImageLocations.Tests.pas",
+        "tests/golden/*.images.txt",
+        "tests/golden/*.images.known-differences.txt"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.JsonExport.Tests.TJsonExportTests",
+      "paths": [
+        "src/Extract",
+        "src/Text",
+        "src/Font",
+        "src/FontBox",
+        "src/Graphics",
+        "src/Codec",
+        "tests/golden/json",
+        "tests/Acceptance/Pdf4D.Tests.JsonExport.Tests.pas"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.PdfBoxText.Tests.TPdfBoxTextTests",
+      "paths": [
+        "src/Text",
+        "src/Font",
+        "src/FontBox",
+        "tests/Acceptance/Pdf4D.Tests.PdfBoxText.Tests.pas",
+        "tests/reference/pdfbox-text"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.PositionGolden.Tests.TPositionGoldenTests",
+      "paths": [
+        "src/Text",
+        "src/Font",
+        "src/FontBox",
+        "tests/Acceptance/Pdf4D.Tests.PositionGolden.Tests.pas",
+        "tests/golden/*.positions.txt",
+        "tests/golden/*.positions.known-differences.txt"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.TextGolden.Tests.TTextGoldenTests",
+      "paths": [
+        "src/Text",
+        "src/Font",
+        "src/FontBox",
+        "tests/Acceptance/Pdf4D.Tests.TextGolden.Tests.pas",
+        "tests/golden/*.text.txt",
+        "tests/golden/*.text-known-differences.txt"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.RenderGolden.Native.Tests.TNativeRenderGoldenTests",
+      "paths": [
+        "src/Render",
+        "src/Graphics",
+        "src/Codec",
+        "src/Font",
+        "src/FontBox",
+        "tests/reference/render",
+        "tests/Acceptance/Pdf4D.Tests.RenderGolden.Native.Tests.pas"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.RenderPerformance.Native.Tests.TNativeRenderDeterminismTests",
+      "paths": [
+        "src/Render",
+        "src/Graphics",
+        "src/Codec",
+        "src/Font",
+        "src/FontBox",
+        "tests/reference/render",
+        "tests/Acceptance/Pdf4D.Tests.RenderPerformance.Native.Tests.pas"
+      ]
+    },
+    {
+      "project": "Pdf4D.Tests",
+      "name": "Pdf4D.Tests.Signatures.Tests.TSignaturesAcceptanceTests",
+      "paths": [
+        "tests/reference/signatures",
+        "tests/Acceptance/Pdf4D.Tests.Signatures.Tests.pas"
+      ]
+    },
+    {
+      "project": "Pdf4D.Skia.Tests",
+      "name": "Pdf4D.Tests.RenderGolden.Tests.TRenderGoldenTests",
+      "paths": [
+        "src/Render",
+        "src/Graphics",
+        "src/Codec",
+        "src/Font",
+        "src/FontBox",
+        "tests/reference/render",
+        "tests/Skia"
+      ]
+    }
+  ]
+}

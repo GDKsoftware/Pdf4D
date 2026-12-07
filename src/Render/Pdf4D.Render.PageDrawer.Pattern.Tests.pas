@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerPatternTests = class
   private
     const Tolerance = 0.0001;

@@ -29,6 +29,7 @@ type
   TButtonCracker = class(TSpeedButton);
 
   [TestFixture]
+  [Category('Core')]
   TPdf4DViewerTests = class
   private
     FHost: TFmxTestHost;

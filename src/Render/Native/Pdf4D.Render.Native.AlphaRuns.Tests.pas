@@ -12,6 +12,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsAlphaRunsTests = class
   private
     function NewRuns(const Width: Cardinal): TTsAlphaRuns;

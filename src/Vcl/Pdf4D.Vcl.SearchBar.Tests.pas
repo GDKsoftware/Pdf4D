@@ -20,6 +20,7 @@ type
   TColorPredicate = reference to function(const Pixel: TVclPixel): Boolean;
 
   [TestFixture]
+  [Category('Core')]
   TPdf4DSearchBarTests = class
   private
     FHost: TVclTestHost;

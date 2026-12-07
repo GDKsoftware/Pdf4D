@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TNameTreeTests = class
   private
     FDocuments: TModelTestDocuments;
@@ -67,6 +68,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TNumberTreeTests = class
   private
     FDocuments: TModelTestDocuments;

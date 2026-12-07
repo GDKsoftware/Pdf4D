@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TCosNameTests = class
   public
     [Test]

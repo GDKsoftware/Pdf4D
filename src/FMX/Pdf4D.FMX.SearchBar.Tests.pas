@@ -21,6 +21,7 @@ type
   TColorPredicate = reference to function(const Pixel: TAlphaColorRec): Boolean;
 
   [TestFixture]
+  [Category('Core')]
   TPdf4DSearchBarTests = class
   private
     FHost: TFmxTestHost;

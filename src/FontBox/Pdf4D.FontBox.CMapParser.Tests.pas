@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TCodespaceRangeTests = class
   public
     [Test]
@@ -34,6 +35,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCIDRangeTests = class
   public
     [Test]
@@ -50,6 +52,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCMapStringsTests = class
   public
     [Test]
@@ -75,6 +78,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCMapTests = class
   public
     [Test]
@@ -115,6 +119,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCMapParserTests = class
   private
     FMessages: TList<string>;

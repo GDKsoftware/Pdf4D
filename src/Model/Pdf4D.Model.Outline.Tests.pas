@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TOutlineTests = class
   private
     FDocuments: TModelTestDocuments;

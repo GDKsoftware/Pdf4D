@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTextGoldenComparerTests = class
   public
     [Test]

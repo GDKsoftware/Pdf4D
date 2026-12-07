@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfParserTests = class
   private
     FDocument: TCosDocument;

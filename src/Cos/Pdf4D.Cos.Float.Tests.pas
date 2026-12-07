@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TCosFloatTests = class
   private
     procedure AssertParses(const Text: string; const Expected: Single);

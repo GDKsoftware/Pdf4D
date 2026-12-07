@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTinySkiaStrokeTests = class
   private
     FFloatState: TTsFloatState;

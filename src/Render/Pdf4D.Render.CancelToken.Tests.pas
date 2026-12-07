@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfCancelTokenTests = class
   public
     [Test]

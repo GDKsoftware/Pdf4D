@@ -11,6 +11,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TDocumentContextTests = class
   private
     FDocuments: TModelTestDocuments;

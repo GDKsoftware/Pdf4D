@@ -11,6 +11,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPredictorTests = class
   private
     function DecodeFlateWithPredictor(const Predicted: TBytes; const Columns: Integer; const Limit: Int64): TBytes;

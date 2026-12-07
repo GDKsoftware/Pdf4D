@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TOpenTypeFontTests = class
   private
     const SourceSansPro = 'SourceSansProBold.otf';

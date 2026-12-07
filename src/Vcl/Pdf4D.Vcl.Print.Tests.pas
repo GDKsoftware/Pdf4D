@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfVclPrintTests = class
   private
     FHost: TVclTestHost;

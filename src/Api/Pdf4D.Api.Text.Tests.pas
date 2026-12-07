@@ -52,6 +52,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Extended')]
   TApiTextTests = class
   private
     FStreams: TObjectList<TStream>;

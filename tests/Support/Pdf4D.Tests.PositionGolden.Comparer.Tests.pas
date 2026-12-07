@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPositionGoldenComparerTests = class
   strict private
     const

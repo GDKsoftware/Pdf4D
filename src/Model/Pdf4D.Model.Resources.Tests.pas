@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TResourcesTests = class
   private
     const HelveticaObject = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';

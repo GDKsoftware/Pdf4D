@@ -31,6 +31,7 @@ type
 
   // The contract tests come from the base class; what follows is what only the Skia device has to do
   [TestFixture]
+  [Category('Core')]
   TPdfSkiaDeviceTests = class(TPdfDeviceContractTests)
   private
     // A field, so that no anonymous method has to capture a local

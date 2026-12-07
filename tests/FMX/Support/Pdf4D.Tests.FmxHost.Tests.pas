@@ -16,6 +16,7 @@ type
   // An FMX form can be made and painted in the test process, on a scale that the test chooses, and its pixels can be
   // read back. The tests of the FMX components rely on this.
   [TestFixture]
+  [Category('Core')]
   TFmxTestHostTests = class
   private
     FHost: TFmxTestHost;

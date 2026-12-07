@@ -21,6 +21,7 @@ type
   // The SHA-256 of the pixels of every page at 72 DPI. A line is "<corpus file> page <n> <sha256>". A line that starts with [Linux64] is
   // the hash for Linux64 alone, with the reason after the hash (a difference that comes from the transcendental functions of the platform).
   [TestFixture]
+  [Category('Corpus')]
   TNativeRenderDeterminismTests = class
   strict private
     // The mapper that the fixture found, put back by TearDown (the test program installs its own for all fixtures)
@@ -62,6 +63,7 @@ type
   // 4/3) with the native backend, five times, and the median must stay under the threshold. Only a Release build on Win64 is measured:
   // elsewhere the test passes without measuring.
   [TestFixture]
+  [Category('Extended')]
   TRenderPerformanceNativeTests = class
   strict private
     // The mapper that the fixture found, put back by TearDown (the test program installs its own for all fixtures)

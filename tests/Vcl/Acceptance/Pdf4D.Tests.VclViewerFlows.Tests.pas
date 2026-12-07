@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Extended')]
   TVclViewerFlowTests = class
   private
     FHost: TVclTestHost;

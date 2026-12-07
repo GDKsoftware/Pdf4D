@@ -31,6 +31,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TAxialShadingTests = class
   private
     const RedToBlue = '/Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1 >>';

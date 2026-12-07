@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TXrefTrailerResolverTests = class
   private
     FResolver: TXrefTrailerResolver;

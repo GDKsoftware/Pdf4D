@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TColorTests = class
   private
     FBuilder: TColorTestBuilder;

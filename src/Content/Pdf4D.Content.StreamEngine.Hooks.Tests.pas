@@ -104,6 +104,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TStreamEngineHooksTests = class
   private
     const FormObject = 20;

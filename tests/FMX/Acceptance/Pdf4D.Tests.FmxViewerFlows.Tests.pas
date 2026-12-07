@@ -28,6 +28,7 @@ type
   TPageViewCracker = class(TPdf4DPageView);
 
   [TestFixture]
+  [Category('Extended')]
   TFmxViewerFlowTests = class
   private
     FHost: TFmxTestHost;

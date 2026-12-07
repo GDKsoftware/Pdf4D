@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Fuzz')]
   TRenderRobustnessTests = class(TRenderRobustnessTestsBase)
   protected
     function CreateBackend: IPdfRenderBackend; override;

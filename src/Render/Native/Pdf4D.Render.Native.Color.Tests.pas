@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsColorTests = class
   private
     procedure AssertColorU8(const Expected, Actual: TTsPremultipliedColorU8); overload;

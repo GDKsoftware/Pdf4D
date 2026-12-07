@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfContentAnnotationsTests = class
   private
     const Tolerance = 0.01;

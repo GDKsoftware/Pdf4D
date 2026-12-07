@@ -32,6 +32,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TGlyphListTests = class
   private
     FMessages: TList<string>;

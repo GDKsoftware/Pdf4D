@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerShadingTests = class
   private
     const Tolerance = 0.0001;

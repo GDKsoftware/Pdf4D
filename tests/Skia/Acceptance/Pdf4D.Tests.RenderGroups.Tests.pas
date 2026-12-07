@@ -14,12 +14,14 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TGroupDevicePixelTests = class(TGroupDevicePixelTestsBase)
   protected
     function CreateBackend: IPdfRenderBackend; override;
   end;
 
   [TestFixture]
+  [Category('Core')]
   TRenderGroupTests = class(TRenderGroupTestsBase)
   protected
     function CreateBackend: IPdfRenderBackend; override;

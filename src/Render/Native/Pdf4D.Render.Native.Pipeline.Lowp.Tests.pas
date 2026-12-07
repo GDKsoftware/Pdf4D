@@ -26,6 +26,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsPipelineLowpTests = class
   private
     FFloatState: TTsFloatState;

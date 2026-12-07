@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTinySkiaDashTests = class
   private
     FFloatState: TTsFloatState;

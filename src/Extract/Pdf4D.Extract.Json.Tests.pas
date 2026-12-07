@@ -108,6 +108,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdfJsonExporterTests = class
   private
     const Tolerance = 0.0001;

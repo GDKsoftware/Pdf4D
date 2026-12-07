@@ -20,6 +20,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TStripperTextTests = class
   private
     FModels: TModelTestDocuments;

@@ -20,6 +20,7 @@ type
   // measured with the Skia backend in a Release build on Win64; the measurements are appended to pdf4d-fmx-performance.txt in the temporary
   // folder. In another build the tests are skipped, because the unoptimised code says nothing about what a user gets.
   [TestFixture]
+  [Category('Extended')]
   TFmxPerformanceTests = class
   private
     FHost: TFmxTestHost;

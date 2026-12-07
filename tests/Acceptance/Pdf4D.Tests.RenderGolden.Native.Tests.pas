@@ -28,6 +28,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Corpus')]
   TNativeRenderGoldenTests = class(TRenderGoldenTestsBase)
   strict private
     class procedure Measure(const Left, Right: TPdfBitmap; out PixelCount, Largest: Integer); static;

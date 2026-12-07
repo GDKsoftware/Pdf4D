@@ -14,6 +14,7 @@ type
   // (tools/oracle/generate-signatures.ps1) for the signed files it made with PDFBox and for the corpus files with a
   // signature field or a signature dictionary. The format is in docs/golden-format.md.
   [TestFixture]
+  [Category('Corpus')]
   TSignaturesAcceptanceTests = class
   strict private
     class function ReferenceFolder: string; static;

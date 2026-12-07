@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfPathTests = class
   private
     procedure AssertPoint(const Expected: TPointF; const Actual: TPointF);

@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsEdgeClipperTests = class
   private
     FFloatState: TTsFloatState;
@@ -113,6 +114,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TTsPath64Tests = class
   private
     FFloatState: TTsFloatState;

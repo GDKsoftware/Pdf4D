@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTrueTypePostTests = class
   private
     const Fixed10 = $00010000;

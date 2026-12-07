@@ -9,6 +9,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TASCII85FilterTests = class
   private
     function Decoded(const Text: string): string;

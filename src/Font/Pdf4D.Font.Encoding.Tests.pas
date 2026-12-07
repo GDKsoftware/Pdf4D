@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TEncodingTests = class
   private
     // Builds << /BaseEncoding <BaseName> /Differences [...] >>; the items are numbers (Integer) and names (string)

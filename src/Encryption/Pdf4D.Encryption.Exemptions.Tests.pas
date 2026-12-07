@@ -42,6 +42,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TSecurityHandlerExemptionTests = class
   private
     FDocument: TCosDocument;

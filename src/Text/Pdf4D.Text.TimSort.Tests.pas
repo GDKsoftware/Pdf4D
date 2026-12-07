@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTimSortTests = class
   private
     function Values(const Count: Integer): TArray<Integer>;

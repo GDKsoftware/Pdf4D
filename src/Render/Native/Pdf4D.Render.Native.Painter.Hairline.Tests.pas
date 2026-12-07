@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTinySkiaHairlineTests = class
   private
     FFloatState: TTsFloatState;

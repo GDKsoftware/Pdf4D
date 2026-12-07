@@ -668,7 +668,10 @@ begin
   end
   else
   begin
-    FData.Add(Default(TPdfImageData));
+    // Default() would leave Format at its first member, Jpeg
+    var NotDecoded := Default(TPdfImageData);
+    NotDecoded.Format := TPdfImageDataFormat.None;
+    FData.Add(NotDecoded);
   end;
 end;
 

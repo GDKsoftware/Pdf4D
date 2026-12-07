@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfClipPathTests = class
   private
     function NewClip(const Parent: IPdfClipPath; const FillRule: TPdfFillRule): IPdfClipPath;

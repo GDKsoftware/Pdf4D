@@ -26,6 +26,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCosDocumentTests = class
   private
     function NewDocument(const Data: TBytes): TCosDocument;

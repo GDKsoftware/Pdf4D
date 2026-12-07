@@ -25,6 +25,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsStrokerTests = class
   private
     FFloatState: TTsFloatState;

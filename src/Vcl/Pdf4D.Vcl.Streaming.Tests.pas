@@ -22,6 +22,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPdf4DStreamingTests = class
   private
     FForm: TForm;

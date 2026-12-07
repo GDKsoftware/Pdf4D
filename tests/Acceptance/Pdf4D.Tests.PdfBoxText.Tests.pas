@@ -73,6 +73,7 @@ type
   // The text of the PDF files that PDFBox ships with its tests must equal the expected text files of that test suite, by the
   // rules of TestTextStripper (docs/golden-format.md has the other reference, the oracle goldens)
   [TestFixture]
+  [Category('Corpus')]
   TPdfBoxTextTests = class
   strict private
     class function ReferenceFolder: string; static;

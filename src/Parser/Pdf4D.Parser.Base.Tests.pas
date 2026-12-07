@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TBaseParserTests = class
   private
     FDocument: TCosDocument;

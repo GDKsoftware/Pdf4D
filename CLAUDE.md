@@ -1,5 +1,9 @@
 # Pdf4D
 
+## Running the tests
+
+After a change, run `.\build.ps1 -Platform Win64 -Quick`: the categories `Core` and `Extended`, plus the `Corpus` fixtures that the changes touch. Run the whole suite (without `-Quick`) only before a pull request to `main` or a release. A new fixture needs a `[Category('...')]` on the line after `[TestFixture]`, and a new `Corpus` fixture an entry in `tests/corpus-fixtures.json`; see "Test categories" in `docs/building.md`.
+
 ## Finding code: start in docs/api
 
 Before you search `src/` for a type, member or unit, look it up in the API reference in `docs/api`:

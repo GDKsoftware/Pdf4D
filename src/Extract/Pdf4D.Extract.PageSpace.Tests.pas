@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfPageSpaceTests = class
   private
     const Tolerance = 0.001;

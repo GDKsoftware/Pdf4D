@@ -25,6 +25,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTinySkiaMaskTests = class
   private
     FFloatState: TTsFloatState;

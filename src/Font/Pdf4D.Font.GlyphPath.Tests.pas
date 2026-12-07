@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TGlyphPathTests = class
   private
     FModels: TModelTestDocuments;

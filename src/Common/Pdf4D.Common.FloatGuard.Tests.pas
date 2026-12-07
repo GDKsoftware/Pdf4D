@@ -12,6 +12,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TFloatGuardTests = class
   private
     function Divide(const Dividend, Divisor: Single): Single;

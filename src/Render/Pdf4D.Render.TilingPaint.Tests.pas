@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTilingPaintTests = class
   private
     const RedDot = '1 0 0 rg 0 0 5 5 re f';

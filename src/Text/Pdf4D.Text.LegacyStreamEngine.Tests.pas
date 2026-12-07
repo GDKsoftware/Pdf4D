@@ -52,6 +52,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TLegacyStreamEngineTests = class
   private
     FModels: TModelTestDocuments;

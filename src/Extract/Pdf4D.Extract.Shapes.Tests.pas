@@ -18,6 +18,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Extended')]
   TPdfShapesTests = class
   private
     const Tolerance = 0.01;

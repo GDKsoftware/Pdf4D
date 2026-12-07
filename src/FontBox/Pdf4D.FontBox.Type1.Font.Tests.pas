@@ -26,6 +26,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TPfbParserTests = class
   private
     class function Segment(const SegmentType: Byte; const Content: TBytes): TBytes; static;
@@ -74,6 +75,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TType1LexerTests = class
   private
     class function AsciiBytes(const Text: string): TBytes; static;
@@ -138,6 +140,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TType1FontTests = class
   private
     FFont: TType1Font;

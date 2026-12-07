@@ -17,6 +17,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TApiLinksTests = class
   private
     FStreams: TObjectList<TStream>;

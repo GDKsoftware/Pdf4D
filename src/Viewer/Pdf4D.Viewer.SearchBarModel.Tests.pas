@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfSearchBarModelTests = class
   private
     FBench: TDocumentBench;

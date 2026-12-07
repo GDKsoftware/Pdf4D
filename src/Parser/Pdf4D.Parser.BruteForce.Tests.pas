@@ -16,6 +16,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TBruteForceParserTests = class
   private
     FDocument: TCosDocument;

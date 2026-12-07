@@ -22,6 +22,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TSampledImageReaderTests = class
   private
     FLines: TList<string>;

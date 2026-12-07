@@ -19,6 +19,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TFunctionShadingTests = class
   private
     // The function of the shading S1 of generated/render/shadings.pdf: (x, y) gives the colour (x, y, x * y)

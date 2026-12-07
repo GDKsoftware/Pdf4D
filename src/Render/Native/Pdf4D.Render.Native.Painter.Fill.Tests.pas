@@ -23,6 +23,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTinySkiaFillTests = class
   private
     FFloatState: TTsFloatState;

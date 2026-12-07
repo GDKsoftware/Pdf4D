@@ -13,6 +13,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TFieldTests = class
   private
     FDocuments: TModelTestDocuments;

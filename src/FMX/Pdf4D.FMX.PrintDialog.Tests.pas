@@ -29,6 +29,7 @@ type
   TModalMode = (Confirm, Cancel, ChooseCurrentActualSizeTwoCopies);
 
   [TestFixture]
+  [Category('Core')]
   TPdf4DPrintDialogTests = class
   private
     FHost: TFmxTestHost;

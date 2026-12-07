@@ -21,6 +21,7 @@ type
   TFontCheck = reference to procedure(const Font: TCFFType1Font);
 
   [TestFixture]
+  [Category('Core')]
   TCFFDataInputTests = class
   private
     class function SampleData: TBytes; static;
@@ -55,6 +56,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCFFCharsetTests = class
   public
     [Test]
@@ -80,6 +82,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCFFEncodingTests = class
   public
     [Test]
@@ -93,6 +96,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TType1FontUtilTests = class
   private
     const Loops = 200;
@@ -119,6 +123,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCFFParserTests = class
   private
     const SourceSansPro = 'SourceSansProBold.otf';
@@ -167,6 +172,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCFFSyntheticFontTests = class
   private
     class function FontWith(const Charset, Encoding: TBytes; const GlyphCount: Integer = 3): TBytes; static;
@@ -212,6 +218,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TCFFHostileInputTests = class
   private
     class function RawFont(const TopDict: TBytes): TBytes; static;

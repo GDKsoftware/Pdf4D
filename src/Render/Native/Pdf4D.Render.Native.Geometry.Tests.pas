@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsGeometryTests = class
   private
     function MakeRect(const Left, Top, Right, Bottom: Single): TTsRect;

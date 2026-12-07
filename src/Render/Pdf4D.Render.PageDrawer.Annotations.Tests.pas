@@ -21,6 +21,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPageDrawerAnnotationTests = class
   private
     const Tolerance: Single = 0.001;

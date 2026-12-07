@@ -11,6 +11,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TEmbeddedFileTests = class
   private
     FDocuments: TModelTestDocuments;

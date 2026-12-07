@@ -17,24 +17,28 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TNativeGroupDevicePixelTests = class(TGroupDevicePixelTestsBase)
   protected
     function CreateBackend: IPdfRenderBackend; override;
   end;
 
   [TestFixture]
+  [Category('Core')]
   TNativeRenderGroupTests = class(TRenderGroupTestsBase)
   protected
     function CreateBackend: IPdfRenderBackend; override;
   end;
 
   [TestFixture]
+  [Category('Core')]
   TNativeRenderSoftMaskTests = class(TRenderSoftMaskTestsBase)
   protected
     function CreateBackend: IPdfRenderBackend; override;
   end;
 
   [TestFixture]
+  [Category('Core')]
   TNativeRenderTilingTests = class(TRenderTilingTestsBase)
   protected
     function CreateBackend: IPdfRenderBackend; override;

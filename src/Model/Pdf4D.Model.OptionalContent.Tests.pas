@@ -14,6 +14,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TOptionalContentTests = class
   private
     FDocuments: TModelTestDocuments;

@@ -37,6 +37,7 @@ type
   end;
 
   [TestFixture]
+  [Category('Core')]
   TTrueTypeCmapTests = class
   private
     const LiberationSans = 'LiberationSans-Regular.ttf';

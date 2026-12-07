@@ -15,6 +15,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TPdfViewLayoutTests = class
   private
     FLayout: TPdfViewLayout;

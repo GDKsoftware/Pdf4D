@@ -30,7 +30,6 @@ Holds the enums, records, events, constants and the lifetime token that the view
 | [TPdfLinkClickEvent](#tpdflinkclickevent) | procedural |
 | [TPdfOpenErrorEvent](#tpdfopenerrorevent) | procedural |
 | [TPdfLogNotifyEvent](#tpdflognotifyevent) | procedural |
-| [TPdfPrintFailedEvent](#tpdfprintfailedevent) | procedural |
 | [IPdfLifetimeToken](#ipdflifetimetoken) | interface |
 | [TPdfLifetimeToken](#tpdflifetimetoken) | class |
 
@@ -476,19 +475,9 @@ TPdfLogNotifyEvent = procedure(Sender: TObject; const Level: TPdfLogLevel; const
 
 Event that receives a log line of the viewer with its level, such as `TPdf4DCustomDocument.OnLog`.
 
-## TPdfPrintFailedEvent
-
-`procedural` · [Pdf4D.Viewer.Types.pas:110](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L110)
-
-```delphi
-TPdfPrintFailedEvent = procedure(Sender: TObject; const Message: string) of object;
-```
-
-Event signature for a print that failed; `Message` holds the error text.
-
 ## IPdfLifetimeToken
 
-`interface` · [Pdf4D.Viewer.Types.pas:114](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L114)
+`interface` · [Pdf4D.Viewer.Types.pas:113](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L113)
 
 ```delphi
 IPdfLifetimeToken = interface
@@ -504,7 +493,7 @@ A switch that an owner turns off when it dies, and that the closures it handed o
 function IsAlive: Boolean;
 ```
 
-[Pdf4D.Viewer.Types.pas:116](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L116)
+[Pdf4D.Viewer.Types.pas:115](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L115)
 
 Returns True until `Kill` was called.
 
@@ -514,13 +503,13 @@ Returns True until `Kill` was called.
 procedure Kill;
 ```
 
-[Pdf4D.Viewer.Types.pas:117](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L117)
+[Pdf4D.Viewer.Types.pas:116](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L116)
 
 Turns the token off for good; every later `IsAlive` returns False.
 
 ## TPdfLifetimeToken
 
-`class` · [Pdf4D.Viewer.Types.pas:120](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L120)
+`class` · [Pdf4D.Viewer.Types.pas:119](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L119)
 
 ```delphi
 TPdfLifetimeToken = class(TInterfacedObject, IPdfLifetimeToken)
@@ -536,7 +525,7 @@ The standard `IPdfLifetimeToken`, safe to use from any thread. Use it through th
 constructor Create;
 ```
 
-[Pdf4D.Viewer.Types.pas:125](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L125)
+[Pdf4D.Viewer.Types.pas:124](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L124)
 
 Creates a token that is alive.
 
@@ -548,7 +537,7 @@ Creates a token that is alive.
 function IsAlive: Boolean;
 ```
 
-[Pdf4D.Viewer.Types.pas:127](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L127)
+[Pdf4D.Viewer.Types.pas:126](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L126)
 
 Returns True until `Kill` was called. Thread safe.
 
@@ -558,13 +547,11 @@ Returns True until `Kill` was called. Thread safe.
 procedure Kill;
 ```
 
-[Pdf4D.Viewer.Types.pas:128](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L128)
+[Pdf4D.Viewer.Types.pas:127](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L127)
 
 Turns the token off for good. Thread safe.
 
 ## Constants
-
-### MinZoom
 
 ```delphi
 MinZoom: Single = 0.1;
@@ -574,8 +561,6 @@ MinZoom: Single = 0.1;
 
 The smallest zoom factor of a page view (10%). Zoom values and the fit modes are clamped to it.
 
-### MaxZoom
-
 ```delphi
 MaxZoom: Single = 8;
 ```
@@ -583,8 +568,6 @@ MaxZoom: Single = 8;
 [Pdf4D.Viewer.Types.pas:20](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L20)
 
 The largest zoom factor of a page view (800%). Zoom values and the fit modes are clamped to it.
-
-### PdfZoomSteps
 
 ```delphi
 PdfZoomSteps: array[0..11] of Integer = (10, 25, 50, 75, 100, 125, 150, 200, 300, 400, 600, 800);
@@ -594,8 +577,6 @@ PdfZoomSteps: array[0..11] of Integer = (10, 25, 50, 75, 100, 125, 150, 200, 300
 
 The zoom percentages that `ZoomIn` and `ZoomOut` step through, and that a zoom list shows after the fit modes.
 
-### PercentPerFactor
-
 ```delphi
 PercentPerFactor = 100;
 ```
@@ -603,8 +584,6 @@ PercentPerFactor = 100;
 [Pdf4D.Viewer.Types.pas:23](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L23)
 
 The percentage of zoom factor 1; converts between a zoom factor and a zoom percentage.
-
-### MaxPageEdgePixels
 
 ```delphi
 MaxPageEdgePixels = 100000;
@@ -614,8 +593,6 @@ MaxPageEdgePixels = 100000;
 
 The largest side of a page in pixels. A zoom that would make a page larger is clamped.
 
-### PageGap
-
 ```delphi
 PageGap = 8;
 ```
@@ -623,8 +600,6 @@ PageGap = 8;
 [Pdf4D.Viewer.Types.pas:27](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L27)
 
 The gap between pages and around them, in logical pixels at 96 dpi.
-
-### DefaultTileCacheBytes
 
 ```delphi
 DefaultTileCacheBytes: Int64 = 128 * 1024 * 1024;
@@ -634,8 +609,6 @@ DefaultTileCacheBytes: Int64 = 128 * 1024 * 1024;
 
 The default size of the tile cache of a page view, in bytes (128 MB).
 
-### DefaultThumbnailCacheBytes
-
 ```delphi
 DefaultThumbnailCacheBytes: Int64 = 32 * 1024 * 1024;
 ```
@@ -643,8 +616,6 @@ DefaultThumbnailCacheBytes: Int64 = 32 * 1024 * 1024;
 [Pdf4D.Viewer.Types.pas:29](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L29)
 
 The default size of the thumbnail cache, in bytes (32 MB).
-
-### DefaultPageTextCacheCount
 
 ```delphi
 DefaultPageTextCacheCount = 64;
@@ -654,8 +625,6 @@ DefaultPageTextCacheCount = 64;
 
 The default number of page texts that a document keeps in its cache.
 
-### DefaultMaxSearchHits
-
 ```delphi
 DefaultMaxSearchHits = 10000;
 ```
@@ -663,8 +632,6 @@ DefaultMaxSearchHits = 10000;
 [Pdf4D.Viewer.Types.pas:33](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L33)
 
 The default number of search hits that a document keeps; a search that finds more stops there.
-
-### MaxTileBatchPixels
 
 ```delphi
 MaxTileBatchPixels: Int64 = 8 * 1024 * 1024;
@@ -674,8 +641,6 @@ MaxTileBatchPixels: Int64 = 8 * 1024 * 1024;
 
 The most pixels of one render of the missing tiles of a page. A larger batch is split in bands.
 
-### DefaultMaxPrintDpi
-
 ```delphi
 DefaultMaxPrintDpi = 300;
 ```
@@ -683,8 +648,6 @@ DefaultMaxPrintDpi = 300;
 [Pdf4D.Viewer.Types.pas:37](../../../src/Viewer/Pdf4D.Viewer.Types.pas#L37)
 
 The default highest resolution, in dots per inch, at which printing renders a page.
-
-### DefaultMaxBandPixels
 
 ```delphi
 DefaultMaxBandPixels: Int64 = 8 * 1024 * 1024;

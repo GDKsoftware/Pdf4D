@@ -22,6 +22,7 @@ uses
 
 type
   [TestFixture]
+  [Category('Core')]
   TTsCompilerCanaryTests = class
   private
     FFloatState: TTsFloatState;
