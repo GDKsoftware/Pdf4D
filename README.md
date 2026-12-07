@@ -1,5 +1,13 @@
 # Pdf4D
 
+<img src="assets/logo.png" align="right" width="128" alt="Pdf4D logo"/>
+
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-65BA13)](LICENSE)
+![Delphi](https://img.shields.io/badge/Delphi-12%2B-002151)
+![Platforms](https://img.shields.io/badge/platforms-Win32%20%7C%20Win64%20%7C%20Linux64-65BA13)
+![Frameworks](https://img.shields.io/badge/frameworks-VCL%20%7C%20FMX-002151)
+[![Tests: DUnitX](https://img.shields.io/badge/tests-DUnitX-65BA13)](tests)
+
 Pdf4D is a Delphi library to read and view PDF files. Unlike many other PDF libraries, it is not a wrapper: it is based on the open source [Apache PDFBox](https://pdfbox.apache.org/) library and is fully native.
 
 It offers interfaces to read the content of a PDF, including images and signatures. The viewer is available for VCL and FMX and can optionally use Skia for rendering.
