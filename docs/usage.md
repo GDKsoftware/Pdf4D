@@ -24,6 +24,12 @@ opened or parsed raises an `EPdfException` descendant. `CosDocument` and the `Co
 inner layer; what they return is valid only while an interface of the document is alive. `HasOutline`, `HasFields`,
 `HasAttachments` and `HasSignature` tell whether the matching list is not empty, without wrapping its items.
 
+`TPdfDocument.Load` takes a `TPdfLoadOptions` with the password, the log callback and the limits against hostile files
+(see "Limits that Pdf4D adds" in `docs/porting.md`). Start from `TPdfLoadOptions.Default` or from `Default(TPdfLoadOptions)`
+and set what you need: a limit of 0 stands for its default, so `Default(TPdfLoadOptions)` with only a password loads like
+`TPdfLoadOptions.Default` with that password. A local `var Options: TPdfLoadOptions;` that is not initialised holds whatever
+was on the stack.
+
 ## Signatures
 
 ```delphi
@@ -90,6 +96,22 @@ end;
 
 The text is what PDFBox's `PDFTextStripper` writes, with one deviation: right-to-left text (Hebrew, Arabic) comes in the
 order of the file, because there is no bidi pass. See `docs/porting.md`.
+
+Pdf4D does not enforce the permissions of an encrypted document: `ExtractText`, `ExtractTextWithPositions`, the content
+model and the viewer also give the text when `Permissions.CanExtractContent` is False. PDFBox does the same; its
+`PDFTextStripper` leaves it to the application to check that the user may extract the text. An application that has to
+respect the permission checks it first:
+
+```delphi
+begin
+  const Document = TPdfDocument.Load('invoice.pdf');
+  const MayExtract = Document.Permissions.CanExtractContent;
+  if MayExtract then
+    Writeln(Document.ExtractText)
+  else
+    Writeln('The document does not allow text extraction');
+end;
+```
 
 Fonts that are not embedded are looked up among the standard 14 fonts (their metrics are part of the library), then among the fonts installed on the system (the font folders are scanned once, headers only, and nothing is written to disk). When no font matches, Pdf4D falls back to LiberationSans, which is part of the library, as PDFBox does.
 

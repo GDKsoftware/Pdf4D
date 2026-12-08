@@ -86,6 +86,31 @@ begin
 end;
 ```
 
+### Load options
+
+`TPdfDocument.Load` takes a `TPdfLoadOptions` with the password and the limits that protect against hostile files. Start from `TPdfLoadOptions.Default` or from `Default(TPdfLoadOptions)`: a limit of 0 stands for its default, so both load the same. A local `var Options: TPdfLoadOptions;` that is not initialised holds whatever was on the stack.
+
+```delphi
+var Options := TPdfLoadOptions.Default;
+Options.Password := Password;
+const Document = TPdfDocument.Load(FileName, Options);
+```
+
+### Permissions
+
+Pdf4D reads the permissions of an encrypted document but does not enforce them: `ExtractText` also returns the text when `Permissions.CanExtractContent` is False. This is the behaviour of PDFBox, whose `PDFTextStripper` leaves the check to the application. An application that has to respect the permission checks it before it extracts:
+
+```delphi
+function ExtractPermittedText(const Document: IPdfDocument): string;
+begin
+  const MayExtract = Document.Permissions.CanExtractContent;
+  if not MayExtract then
+    Exit('');
+
+  Result := Document.ExtractText;
+end;
+```
+
 ## Building and testing
 
 ```powershell

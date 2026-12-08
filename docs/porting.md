@@ -344,7 +344,7 @@ The units that connect the port to Pdf4D have no tiny-skia source: `Pdf4D.Render
 
 ## Limits that Pdf4D adds
 
-PDFBox has few limits on hostile input. Pdf4D adds the limits below. The ones with a name are set through `TPdfLoadOptions` (the values are the defaults); the others are fixed in the code. A document that runs into a limit loses the content after it, with a log line, or raises an `EPdfException` descendant, and never hangs, crashes or grows without bound.
+PDFBox has few limits on hostile input. Pdf4D adds the limits below. The ones with a name are set through `TPdfLoadOptions` (the values are the defaults, and a limit of 0 gives the default); the others are fixed in the code. A document that runs into a limit loses the content after it, with a log line, or raises an `EPdfException` descendant, and never hangs, crashes or grows without bound.
 
 | Limit | Default | Applies to |
 |---|---|---|

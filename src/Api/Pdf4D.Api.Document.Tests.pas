@@ -10,6 +10,7 @@ uses
   System.Generics.Collections,
   DUnitX.TestFramework,
   Pdf4D.Api.Document.Interfaces,
+  Pdf4D.Common.Defines,
   Pdf4D.Tests.PdfBuilder;
 
 type
@@ -24,11 +25,15 @@ type
     function PdfBytes(const Builder: TTestPdfBuilder): TBytes;
     function WriteTempFile(const Data: TBytes): string;
     function LoadFromMemory(const Builder: TTestPdfBuilder): IPdfDocument;
+    function LoadWithOptions(const Builder: TTestPdfBuilder; const Options: TPdfLoadOptions): IPdfDocument;
     procedure LoadFile(const FileName: string);
     {$IFNDEF MSWINDOWS}
     class function DescriptorPointsTo(const Descriptor: Integer; const FileName: string): Boolean; static;
     {$ENDIF}
     class function IsHeldOpen(const FileName: string): Boolean; static;
+    // Every limit set, each to a value other than its default
+    class function ExplicitLimits: TPdfLoadOptions; static;
+    class procedure AssertLimitsEqual(const Expected: TPdfLoadOptions; const Actual: TPdfLoadOptions); static;
 
   public
     [Setup]
@@ -93,6 +98,15 @@ type
 
     [Test]
     procedure TestFailedLoadReleasesTheFile;
+
+    [Test]
+    procedure TestZeroedOptionsLoadLikeTheDefaults;
+
+    [Test]
+    procedure TestZeroLimitTakesTheDefault;
+
+    [Test]
+    procedure TestNonZeroLimitsAreKept;
   end;
 
 implementation
@@ -107,12 +121,13 @@ uses
   Pdf4D.Api.Outline.Interfaces,
   Pdf4D.Api.Page.Interfaces,
   Pdf4D.Api.Document,
-  Pdf4D.Common.Defines,
   Pdf4D.Model.Field,
-  Pdf4D.Model.Tests.Support;
+  Pdf4D.Model.Tests.Support,
+  Pdf4D.Tests.Corpus;
 
 const
   MaxDescriptorsChecked = 255;
+  EncryptedFile = 'generated/encrypted/aes-256-user.pdf';
 
 { TApiDocumentTests }
 
@@ -158,6 +173,11 @@ begin
       FLogLines.Add(Message);
     end;
 
+  Result := LoadWithOptions(Builder, Options);
+end;
+
+function TApiDocumentTests.LoadWithOptions(const Builder: TTestPdfBuilder; const Options: TPdfLoadOptions): IPdfDocument;
+begin
   const Stream = TBytesStream.Create(PdfBytes(Builder));
   FStreams.Add(Stream);
   Result := TPdfDocument.Load(Stream, Options);
@@ -559,6 +579,33 @@ begin
     EPdfParseException);
 end;
 
+class function TApiDocumentTests.ExplicitLimits: TPdfLoadOptions;
+begin
+  Result := Default(TPdfLoadOptions);
+  Result.MaxDecodedStreamSize   := 1024 * 1024;
+  Result.MaxNestingDepth        := 100;
+  Result.MaxFormXObjectDepth    := 10;
+  Result.MaxOperatorsPerPage    := 1000;
+  Result.MaxGlyphsPerPage       := 1000;
+  Result.MaxInlineImageSize     := 4096;
+  Result.MaxGraphicsStateDepth  := 64;
+  Result.MaxToUnicodeMappings   := 1000;
+  Result.MaxContentBytesPerPage := 1024 * 1024;
+end;
+
+class procedure TApiDocumentTests.AssertLimitsEqual(const Expected: TPdfLoadOptions; const Actual: TPdfLoadOptions);
+begin
+  Assert.AreEqual<Int64>(Expected.MaxDecodedStreamSize, Actual.MaxDecodedStreamSize, 'MaxDecodedStreamSize');
+  Assert.AreEqual<Integer>(Expected.MaxNestingDepth, Actual.MaxNestingDepth, 'MaxNestingDepth');
+  Assert.AreEqual<Integer>(Expected.MaxFormXObjectDepth, Actual.MaxFormXObjectDepth, 'MaxFormXObjectDepth');
+  Assert.AreEqual<Int64>(Expected.MaxOperatorsPerPage, Actual.MaxOperatorsPerPage, 'MaxOperatorsPerPage');
+  Assert.AreEqual<Integer>(Expected.MaxGlyphsPerPage, Actual.MaxGlyphsPerPage, 'MaxGlyphsPerPage');
+  Assert.AreEqual<Integer>(Expected.MaxInlineImageSize, Actual.MaxInlineImageSize, 'MaxInlineImageSize');
+  Assert.AreEqual<Integer>(Expected.MaxGraphicsStateDepth, Actual.MaxGraphicsStateDepth, 'MaxGraphicsStateDepth');
+  Assert.AreEqual<Int64>(Expected.MaxToUnicodeMappings, Actual.MaxToUnicodeMappings, 'MaxToUnicodeMappings');
+  Assert.AreEqual<Int64>(Expected.MaxContentBytesPerPage, Actual.MaxContentBytesPerPage, 'MaxContentBytesPerPage');
+end;
+
 procedure TApiDocumentTests.TestFailedLoadReleasesTheFile;
 begin
   const FileName = WriteTempFile(TEncoding.ASCII.GetBytes('this is not a pdf file at all'));
@@ -571,6 +618,61 @@ begin
     EPdfParseException);
 
   Assert.IsFalse(IsHeldOpen(FileName), 'A failed load must close the file');
+end;
+
+// Default(TPdfLoadOptions) has every limit at 0, which stands for the default of that limit
+procedure TApiDocumentTests.TestZeroedOptionsLoadLikeTheDefaults;
+begin
+  const FileName = TCorpus.PdfPath(EncryptedFile);
+  const Password = TCorpus.PasswordFor(EncryptedFile);
+  var DefaultOptions := TPdfLoadOptions.Default;
+  DefaultOptions.Password := Password;
+  var ZeroedOptions := Default(TPdfLoadOptions);
+  ZeroedOptions.Password := Password;
+
+  const Expected = TPdfDocument.Load(FileName, DefaultOptions);
+  const Actual = TPdfDocument.Load(FileName, ZeroedOptions);
+
+  const ExpectedText = Expected.ExtractText;
+  const ActualText = Actual.ExtractText;
+  const ActualCosDocument = Actual.CosDocument;
+  Assert.AreEqual(Expected.PageCount, Actual.PageCount);
+  Assert.AreEqual(ExpectedText, ActualText);
+  AssertLimitsEqual(TPdfLoadOptions.Default, ActualCosDocument.Options);
+end;
+
+procedure TApiDocumentTests.TestZeroLimitTakesTheDefault;
+begin
+  var Options := ExplicitLimits;
+  Options.MaxOperatorsPerPage := 0;
+  const Defaults = TPdfLoadOptions.Default;
+  var Expected := ExplicitLimits;
+  Expected.MaxOperatorsPerPage := Defaults.MaxOperatorsPerPage;
+
+  const Builder = TModelTestDocuments.NewBuilderWithPages(1, '');
+  try
+    const Document = LoadWithOptions(Builder, Options);
+
+    const CosDocument = Document.CosDocument;
+    AssertLimitsEqual(Expected, CosDocument.Options);
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TApiDocumentTests.TestNonZeroLimitsAreKept;
+begin
+  const Options = ExplicitLimits;
+
+  const Builder = TModelTestDocuments.NewBuilderWithPages(1, '');
+  try
+    const Document = LoadWithOptions(Builder, Options);
+
+    const CosDocument = Document.CosDocument;
+    AssertLimitsEqual(Options, CosDocument.Options);
+  finally
+    Builder.Free;
+  end;
 end;
 
 end.
