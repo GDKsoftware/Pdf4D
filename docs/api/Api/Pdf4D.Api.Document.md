@@ -32,7 +32,7 @@ class function Load(const Stream: TStream; const Options: TPdfLoadOptions): IPdf
 
 [Pdf4D.Api.Document.pas:40](../../../src/Api/Pdf4D.Api.Document.pas#L40), [Pdf4D.Api.Document.pas:41](../../../src/Api/Pdf4D.Api.Document.pas#L41), [Pdf4D.Api.Document.pas:43](../../../src/Api/Pdf4D.Api.Document.pas#L43)
 
-Loads a document from a file or a stream, with `TPdfLoadOptions.Default` when no options are given. A file is opened for reading (others may read it too) and stays open until the last interface of the document is released; a file that cannot be opened raises `EPdfFileException`. A stream stays the property of the caller and must outlive the document.
+Loads a document from a file or a stream, with `TPdfLoadOptions.Default` when no options are given. A limit of 0 in the options takes its default (`TPdfLoadOptions.WithDefaultLimits`). A file is opened for reading (others may read it too) and stays open until the last interface of the document is released; a file that cannot be opened raises `EPdfFileException`. A stream stays the property of the caller and must outlive the document.
 
 #### TPdfDocument.PageCount
 

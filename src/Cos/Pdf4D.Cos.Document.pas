@@ -74,6 +74,7 @@ type
     // The offset of an object, or -N for an object in the object stream N, like PDFBox
     property XrefTable: TDictionary<TCosObjectKey, Int64> read FXrefTable;
     property Log: TPdfLog read FLog;
+    // The options of Create, with a limit of 0 replaced by its default (TPdfLoadOptions.WithDefaultLimits)
     property Options: TPdfLoadOptions read FOptions;
     // The encryption dictionary of the trailer, nil for a document that is not encrypted. It looks into the dictionary, so
     // it is freed before the objects.
@@ -126,7 +127,7 @@ constructor TCosDocument.Create(const Source: TRandomAccessRead; const Options: 
 begin
   inherited Create;
   FSource := Source;
-  FOptions := Options;
+  FOptions := Options.WithDefaultLimits;
   FLog := TPdfLog.Create(Options.OnLog);
   FKeyComparer := TCosObjectKeyComparer.Create;
   FPool := TObjectDictionary<TCosObjectKey, TCosObject>.Create([doOwnsValues], FKeyComparer);

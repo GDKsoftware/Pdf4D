@@ -24,6 +24,7 @@ type
 
     function CanPrint: Boolean;
     function CanModify: Boolean;
+    // Pdf4D itself does not check this bit, not in ExtractText either; respecting it is up to the application
     function CanExtractContent: Boolean;
     function CanModifyAnnotations: Boolean;
     function CanFillInForm: Boolean;
@@ -101,7 +102,8 @@ type
     function HasSignature: Boolean;
 
     // The text of all pages with the default options, as PDFBox's PDFTextStripper writes it, except that right-to-left text
-    // comes in the order of the file (there is no bidi pass, see docs/porting.md)
+    // comes in the order of the file (there is no bidi pass, see docs/porting.md). Like PDFTextStripper it does not check
+    // Permissions.CanExtractContent: the application decides whether the user may extract the text.
     function ExtractText: string; overload;
     function ExtractText(const Options: TPdfTextOptions): string; overload;
     // Writes the text to Writer instead of returning it

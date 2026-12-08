@@ -184,7 +184,7 @@ function ExtractText: string;
 
 [Pdf4D.Api.Page.Interfaces.pas:47](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L47)
 
-Returns the text of this page only, extracted with `TPdfTextOptions.Default`. Raises like `IPdfDocument.ExtractText`.
+Returns the text of this page only, extracted with `TPdfTextOptions.Default`. Raises like `IPdfDocument.ExtractText` and, like it, does not check the permissions.
 
 #### IPdfPage.ExtractTextWithPositions
 

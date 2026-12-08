@@ -43,7 +43,7 @@ type
     function ArtBox: TPdfRectangle;
     function Rotation: Integer;
 
-    // The text of this page only, with the default options
+    // The text of this page only, with the default options. Like IPdfDocument.ExtractText it does not check the permissions.
     function ExtractText: string;
     // The text of this page with the place of every character, with the default options
     function ExtractTextWithPositions: IPdfPositionedText;

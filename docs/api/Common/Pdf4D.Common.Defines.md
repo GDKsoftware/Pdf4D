@@ -133,13 +133,13 @@ Returns True for an exception that no code may swallow: an `EExternal` that is n
 
 ## TPdfLoadOptions
 
-`record` · [Pdf4D.Common.Defines.pas:36](../../../src/Common/Pdf4D.Common.Defines.pas#L36)
+`record` · [Pdf4D.Common.Defines.pas:39](../../../src/Common/Pdf4D.Common.Defines.pas#L39)
 
 ```delphi
 TPdfLoadOptions = record
 ```
 
-The options of a load: the password and the limits that keep a hostile or broken file from using unbounded memory or time. Start from `TPdfLoadOptions.Default` and change the fields that need another value.
+The options of a load: the password and the limits that keep a hostile or broken file from using unbounded memory or time. A limit of 0 stands for its default, so `Default(TPdfLoadOptions)` with only a `Password` set loads like `TPdfLoadOptions.Default`. Start from one of the two and change the fields that need another value: a local `var Options: TPdfLoadOptions;` that is not initialised holds whatever was on the stack.
 
 ### Fields
 
@@ -149,7 +149,7 @@ The options of a load: the password and the limits that keep a hostile or broken
 Password: string;
 ```
 
-[Pdf4D.Common.Defines.pas:37](../../../src/Common/Pdf4D.Common.Defines.pas#L37)
+[Pdf4D.Common.Defines.pas:40](../../../src/Common/Pdf4D.Common.Defines.pas#L40)
 
 The password of an encrypted document, as the user typed it; empty for none. A password that does not fit raises `EPdfInvalidPasswordException`.
 
@@ -159,7 +159,7 @@ The password of an encrypted document, as the user typed it; empty for none. A p
 MaxDecodedStreamSize: Int64;
 ```
 
-[Pdf4D.Common.Defines.pas:38](../../../src/Common/Pdf4D.Common.Defines.pas#L38)
+[Pdf4D.Common.Defines.pas:41](../../../src/Common/Pdf4D.Common.Defines.pas#L41)
 
 The largest size in bytes that the decoded data of one stream may have. A stream that decodes to more raises `EPdfLimitExceededException`; the renderer also takes it into account for the pixels of a decoded image. Default `DefaultMaxDecodedStreamSize` (256 MiB).
 
@@ -169,7 +169,7 @@ The largest size in bytes that the decoded data of one stream may have. A stream
 MaxNestingDepth: Integer;
 ```
 
-[Pdf4D.Common.Defines.pas:39](../../../src/Common/Pdf4D.Common.Defines.pas#L39)
+[Pdf4D.Common.Defines.pas:42](../../../src/Common/Pdf4D.Common.Defines.pas#L42)
 
 The deepest nesting of arrays and dictionaries that the parser accepts; deeper nesting raises `EPdfParseException`. The value is clamped to `MaximumNestingDepth`. Default `DefaultMaxNestingDepth` (500).
 
@@ -179,7 +179,7 @@ The deepest nesting of arrays and dictionaries that the parser accepts; deeper n
 MaxFormXObjectDepth: Integer;
 ```
 
-[Pdf4D.Common.Defines.pas:41](../../../src/Common/Pdf4D.Common.Defines.pas#L41)
+[Pdf4D.Common.Defines.pas:44](../../../src/Common/Pdf4D.Common.Defines.pas#L44)
 
 The deepest nesting of form XObjects and Type 3 glyph procedures while a content stream runs. A form deeper than this is skipped with an error in the log. Default `DefaultMaxFormXObjectDepth` (50).
 
@@ -189,7 +189,7 @@ The deepest nesting of form XObjects and Type 3 glyph procedures while a content
 MaxOperatorsPerPage: Int64;
 ```
 
-[Pdf4D.Common.Defines.pas:43](../../../src/Common/Pdf4D.Common.Defines.pas#L43)
+[Pdf4D.Common.Defines.pas:46](../../../src/Common/Pdf4D.Common.Defines.pas#L46)
 
 The number of operators that one page may execute, summed over its content streams and forms. Going over it stops the page with an error in the log; what was processed so far is kept. Default `DefaultMaxOperatorsPerPage` (10,000,000).
 
@@ -199,7 +199,7 @@ The number of operators that one page may execute, summed over its content strea
 MaxGlyphsPerPage: Integer;
 ```
 
-[Pdf4D.Common.Defines.pas:45](../../../src/Common/Pdf4D.Common.Defines.pas#L45)
+[Pdf4D.Common.Defines.pas:48](../../../src/Common/Pdf4D.Common.Defines.pas#L48)
 
 The number of glyphs that one page may show. Going over it stops the page with an error in the log; what was processed so far is kept. Default `DefaultMaxGlyphsPerPage` (2,000,000).
 
@@ -209,7 +209,7 @@ The number of glyphs that one page may show. Going over it stops the page with a
 MaxInlineImageSize: Integer;
 ```
 
-[Pdf4D.Common.Defines.pas:47](../../../src/Common/Pdf4D.Common.Defines.pas#L47)
+[Pdf4D.Common.Defines.pas:50](../../../src/Common/Pdf4D.Common.Defines.pas#L50)
 
 The largest size in bytes of the data of one inline image (between `ID` and `EI`). A larger inline image ends the content stream at that point, with an error in the log. Default `DefaultMaxInlineImageSize` (16 MiB).
 
@@ -219,9 +219,9 @@ The largest size in bytes of the data of one inline image (between `ID` and `EI`
 MaxGraphicsStateDepth: Integer;
 ```
 
-[Pdf4D.Common.Defines.pas:49](../../../src/Common/Pdf4D.Common.Defines.pas#L49)
+[Pdf4D.Common.Defines.pas:52](../../../src/Common/Pdf4D.Common.Defines.pas#L52)
 
-The deepest stack of saved graphics states (`q` and `Q`). At the limit further `q` operators are ignored, with a warning in the log; a value below 1 counts as 1. Default `DefaultMaxGraphicsStateDepth` (4096).
+The deepest stack of saved graphics states (`q` and `Q`). At the limit further `q` operators are ignored, with a warning in the log; a negative value counts as 1. Default `DefaultMaxGraphicsStateDepth` (4096).
 
 #### TPdfLoadOptions.MaxToUnicodeMappings
 
@@ -229,7 +229,7 @@ The deepest stack of saved graphics states (`q` and `Q`). At the limit further `
 MaxToUnicodeMappings: Int64;
 ```
 
-[Pdf4D.Common.Defines.pas:52](../../../src/Common/Pdf4D.Common.Defines.pas#L52)
+[Pdf4D.Common.Defines.pas:55](../../../src/Common/Pdf4D.Common.Defines.pas#L55)
 
 The number of mappings (character, CID and CID range entries) that all ToUnicode CMaps of one document may add up to. A CMap that takes the total over the limit is dropped, and so is every ToUnicode CMap after it, with a warning in the log. Default `DefaultMaxToUnicodeMappings`.
 
@@ -239,7 +239,7 @@ The number of mappings (character, CID and CID range entries) that all ToUnicode
 MaxContentBytesPerPage: Int64;
 ```
 
-[Pdf4D.Common.Defines.pas:55](../../../src/Common/Pdf4D.Common.Defines.pas#L55)
+[Pdf4D.Common.Defines.pas:58](../../../src/Common/Pdf4D.Common.Defines.pas#L58)
 
 The decoded bytes of content that one page may run: its content streams and every run of a form XObject, so a form drawn twice counts twice. Going over it stops the page or skips the rest of its content, with an error in the log. Default `DefaultMaxContentBytesPerPage` (256 MiB).
 
@@ -249,7 +249,7 @@ The decoded bytes of content that one page may run: its content streams and ever
 OnLog: TPdfLogEvent;
 ```
 
-[Pdf4D.Common.Defines.pas:56](../../../src/Common/Pdf4D.Common.Defines.pas#L56)
+[Pdf4D.Common.Defines.pas:59](../../../src/Common/Pdf4D.Common.Defines.pas#L59)
 
 The callback that receives the log messages of the document; nil for no log. The document keeps it for its lifetime and an exception raised in it is swallowed.
 
@@ -261,9 +261,19 @@ The callback that receives the log messages of the document; nil for no log. The
 class function Default: TPdfLoadOptions; static;
 ```
 
-[Pdf4D.Common.Defines.pas:58](../../../src/Common/Pdf4D.Common.Defines.pas#L58)
+[Pdf4D.Common.Defines.pas:66](../../../src/Common/Pdf4D.Common.Defines.pas#L66)
 
 Returns the options with an empty password, every limit at its `Default...` constant and `OnLog` nil.
+
+#### TPdfLoadOptions.WithDefaultLimits
+
+```delphi
+function WithDefaultLimits: TPdfLoadOptions;
+```
+
+[Pdf4D.Common.Defines.pas:68](../../../src/Common/Pdf4D.Common.Defines.pas#L68)
+
+Returns these options with every limit of 0 replaced by its value in `TPdfLoadOptions.Default`; the password, `OnLog` and the other limits stay as they are, a negative limit too. `TPdfDocument.Load` applies it to the options it is given, so a caller does not need to call it.
 
 ## Constants
 
@@ -273,7 +283,7 @@ Returns the options with an empty password, every limit at its `Default...` cons
 Pdf4DVersion = '1.0.0';
 ```
 
-[Pdf4D.Common.Defines.pas:63](../../../src/Common/Pdf4D.Common.Defines.pas#L63)
+[Pdf4D.Common.Defines.pas:73](../../../src/Common/Pdf4D.Common.Defines.pas#L73)
 
 The version of the library as text. The JSON export names it in its `producer` entry.
 
@@ -283,7 +293,7 @@ The version of the library as text. The JSON export names it in its `producer` e
 DefaultMaxDecodedStreamSize: Int64 = 256 * 1024 * 1024;
 ```
 
-[Pdf4D.Common.Defines.pas:64](../../../src/Common/Pdf4D.Common.Defines.pas#L64)
+[Pdf4D.Common.Defines.pas:74](../../../src/Common/Pdf4D.Common.Defines.pas#L74)
 
 The default of `TPdfLoadOptions.MaxDecodedStreamSize`: 256 MiB.
 
@@ -293,7 +303,7 @@ The default of `TPdfLoadOptions.MaxDecodedStreamSize`: 256 MiB.
 DefaultMaxNestingDepth = 500;
 ```
 
-[Pdf4D.Common.Defines.pas:66](../../../src/Common/Pdf4D.Common.Defines.pas#L66)
+[Pdf4D.Common.Defines.pas:76](../../../src/Common/Pdf4D.Common.Defines.pas#L76)
 
 The default of `TPdfLoadOptions.MaxNestingDepth`: 500, the same limit as `BaseParser.MAX_RECURSION_DEPTH` in PDFBox.
 
@@ -303,7 +313,7 @@ The default of `TPdfLoadOptions.MaxNestingDepth`: 500, the same limit as `BasePa
 MaximumNestingDepth = 2000;
 ```
 
-[Pdf4D.Common.Defines.pas:68](../../../src/Common/Pdf4D.Common.Defines.pas#L68)
+[Pdf4D.Common.Defines.pas:78](../../../src/Common/Pdf4D.Common.Defines.pas#L78)
 
 The upper bound of `TPdfLoadOptions.MaxNestingDepth`: a larger value of the caller is clamped to 2000. The parser recurses, and deeper nesting could overflow the stack.
 
@@ -313,7 +323,7 @@ The upper bound of `TPdfLoadOptions.MaxNestingDepth`: a larger value of the call
 DefaultMaxFormXObjectDepth = 50;
 ```
 
-[Pdf4D.Common.Defines.pas:70](../../../src/Common/Pdf4D.Common.Defines.pas#L70)
+[Pdf4D.Common.Defines.pas:80](../../../src/Common/Pdf4D.Common.Defines.pas#L80)
 
 The default of `TPdfLoadOptions.MaxFormXObjectDepth`: 50, the same limit as `PDFStreamEngine` in PDFBox.
 
@@ -323,7 +333,7 @@ The default of `TPdfLoadOptions.MaxFormXObjectDepth`: 50, the same limit as `PDF
 DefaultMaxOperatorsPerPage: Int64 = 10000000;
 ```
 
-[Pdf4D.Common.Defines.pas:71](../../../src/Common/Pdf4D.Common.Defines.pas#L71)
+[Pdf4D.Common.Defines.pas:81](../../../src/Common/Pdf4D.Common.Defines.pas#L81)
 
 The default of `TPdfLoadOptions.MaxOperatorsPerPage`: 10,000,000 operators.
 
@@ -333,7 +343,7 @@ The default of `TPdfLoadOptions.MaxOperatorsPerPage`: 10,000,000 operators.
 DefaultMaxGlyphsPerPage = 2000000;
 ```
 
-[Pdf4D.Common.Defines.pas:72](../../../src/Common/Pdf4D.Common.Defines.pas#L72)
+[Pdf4D.Common.Defines.pas:82](../../../src/Common/Pdf4D.Common.Defines.pas#L82)
 
 The default of `TPdfLoadOptions.MaxGlyphsPerPage`: 2,000,000 glyphs.
 
@@ -343,7 +353,7 @@ The default of `TPdfLoadOptions.MaxGlyphsPerPage`: 2,000,000 glyphs.
 DefaultMaxInlineImageSize = 16 * 1024 * 1024;
 ```
 
-[Pdf4D.Common.Defines.pas:73](../../../src/Common/Pdf4D.Common.Defines.pas#L73)
+[Pdf4D.Common.Defines.pas:83](../../../src/Common/Pdf4D.Common.Defines.pas#L83)
 
 The default of `TPdfLoadOptions.MaxInlineImageSize`: 16 MiB.
 
@@ -353,7 +363,7 @@ The default of `TPdfLoadOptions.MaxInlineImageSize`: 16 MiB.
 DefaultMaxGraphicsStateDepth = 4096;
 ```
 
-[Pdf4D.Common.Defines.pas:74](../../../src/Common/Pdf4D.Common.Defines.pas#L74)
+[Pdf4D.Common.Defines.pas:84](../../../src/Common/Pdf4D.Common.Defines.pas#L84)
 
 The default of `TPdfLoadOptions.MaxGraphicsStateDepth`: 4096 saved states.
 
@@ -363,7 +373,7 @@ The default of `TPdfLoadOptions.MaxGraphicsStateDepth`: 4096 saved states.
 DefaultMaxToUnicodeMappings: Int64 = 16777216;
 ```
 
-[Pdf4D.Common.Defines.pas:76](../../../src/Common/Pdf4D.Common.Defines.pas#L76)
+[Pdf4D.Common.Defines.pas:86](../../../src/Common/Pdf4D.Common.Defines.pas#L86)
 
 The default of `TPdfLoadOptions.MaxToUnicodeMappings`: 16,777,216 mappings, four times the limit of one CMap. A document of ordinary size is never near it.
 
@@ -373,7 +383,7 @@ The default of `TPdfLoadOptions.MaxToUnicodeMappings`: 16,777,216 mappings, four
 DefaultMaxContentBytesPerPage: Int64 = 256 * 1024 * 1024;
 ```
 
-[Pdf4D.Common.Defines.pas:77](../../../src/Common/Pdf4D.Common.Defines.pas#L77)
+[Pdf4D.Common.Defines.pas:87](../../../src/Common/Pdf4D.Common.Defines.pas#L87)
 
 The default of `TPdfLoadOptions.MaxContentBytesPerPage`: 256 MiB.
 
@@ -383,6 +393,6 @@ The default of `TPdfLoadOptions.MaxContentBytesPerPage`: 256 MiB.
 MaxContentOperands = 65536;
 ```
 
-[Pdf4D.Common.Defines.pas:79](../../../src/Common/Pdf4D.Common.Defines.pas#L79)
+[Pdf4D.Common.Defines.pas:89](../../../src/Common/Pdf4D.Common.Defines.pas#L89)
 
 The number of operands before one operator, and of items in one array of a content stream, that the content stream engine keeps. What comes after is dropped, with a warning in the log. This limit is fixed.

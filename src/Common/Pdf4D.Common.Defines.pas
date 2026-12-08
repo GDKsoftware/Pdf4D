@@ -33,6 +33,9 @@ type
     class function IsFatal(const Failure: Exception): Boolean; static;
   end;
 
+  // The options of a load. A limit of 0 stands for its default (the value in TPdfLoadOptions.Default), so that
+  // Default(TPdfLoadOptions) with only a Password set loads like TPdfLoadOptions.Default. Start from one of the two: a local
+  // "var Options: TPdfLoadOptions" without either holds whatever was on the stack.
   TPdfLoadOptions = record
     Password: string;
     MaxDecodedStreamSize: Int64;
@@ -55,7 +58,14 @@ type
     MaxContentBytesPerPage: Int64;
     OnLog: TPdfLogEvent;
 
+  private
+    class function LimitOrDefault(const Limit: Int64; const DefaultLimit: Int64): Int64; overload; static;
+    class function LimitOrDefault(const Limit: Integer; const DefaultLimit: Integer): Integer; overload; static;
+
+  public
     class function Default: TPdfLoadOptions; static;
+    // These options with every limit of 0 replaced by its default. A load applies it to the options it is given.
+    function WithDefaultLimits: TPdfLoadOptions;
   end;
 
 const
@@ -107,6 +117,42 @@ begin
   Result.MaxToUnicodeMappings := DefaultMaxToUnicodeMappings;
   Result.MaxContentBytesPerPage := DefaultMaxContentBytesPerPage;
   Result.OnLog                := nil;
+end;
+
+function TPdfLoadOptions.WithDefaultLimits: TPdfLoadOptions;
+begin
+  const Defaults = TPdfLoadOptions.Default;
+
+  Result := Self;
+  Result.MaxDecodedStreamSize   := LimitOrDefault(MaxDecodedStreamSize, Defaults.MaxDecodedStreamSize);
+  Result.MaxNestingDepth        := LimitOrDefault(MaxNestingDepth, Defaults.MaxNestingDepth);
+  Result.MaxFormXObjectDepth    := LimitOrDefault(MaxFormXObjectDepth, Defaults.MaxFormXObjectDepth);
+  Result.MaxOperatorsPerPage    := LimitOrDefault(MaxOperatorsPerPage, Defaults.MaxOperatorsPerPage);
+  Result.MaxGlyphsPerPage       := LimitOrDefault(MaxGlyphsPerPage, Defaults.MaxGlyphsPerPage);
+  Result.MaxInlineImageSize     := LimitOrDefault(MaxInlineImageSize, Defaults.MaxInlineImageSize);
+  Result.MaxGraphicsStateDepth  := LimitOrDefault(MaxGraphicsStateDepth, Defaults.MaxGraphicsStateDepth);
+  Result.MaxToUnicodeMappings   := LimitOrDefault(MaxToUnicodeMappings, Defaults.MaxToUnicodeMappings);
+  Result.MaxContentBytesPerPage := LimitOrDefault(MaxContentBytesPerPage, Defaults.MaxContentBytesPerPage);
+end;
+
+class function TPdfLoadOptions.LimitOrDefault(const Limit: Int64; const DefaultLimit: Int64): Int64;
+begin
+  const IsUnset = (Limit = 0);
+  if IsUnset then
+  begin
+    Exit(DefaultLimit);
+  end;
+  Result := Limit;
+end;
+
+class function TPdfLoadOptions.LimitOrDefault(const Limit: Integer; const DefaultLimit: Integer): Integer;
+begin
+  const IsUnset = (Limit = 0);
+  if IsUnset then
+  begin
+    Exit(DefaultLimit);
+  end;
+  Result := Limit;
 end;
 
 end.
