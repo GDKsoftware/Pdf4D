@@ -263,6 +263,9 @@ type
     // Frees the failed worker, which releases its document on its own thread, and starts a new one
     procedure ReplaceWorker;
     function WorkerReport(const Generation: Integer): TPdfWorkerReportEvent;
+    // Made in a routine of its own: all anonymous methods of one routine share its captured variables, and a posted procedure that shared
+    // the dispatcher with the report would keep that dispatcher alive while the dispatcher keeps the procedure that never ran
+    function WorkerFatalHandler(const Lifetime: IPdfLifetimeToken; const Generation: Integer; const Message: string): TProc;
     procedure HandleWorkerFatal(const Generation: Integer; const Message: string);
     procedure WriteWorkerNotes;
     // Stops the worker and notes the exception that ended its thread, when there was one
@@ -1473,14 +1476,10 @@ begin
     begin
       case Kind of
         TPdfWorkerReportKind.JobFatal:
-          Dispatcher.Post(
-            procedure
-            begin
-              if Lifetime.IsAlive then
-              begin
-                HandleWorkerFatal(Generation, Message);
-              end;
-            end);
+          begin
+            const Handler = WorkerFatalHandler(Lifetime, Generation, Message);
+            Dispatcher.Post(Handler);
+          end;
         TPdfWorkerReportKind.AbandonFailed:
           Notes.Add(Format(SWorkerAbandonFailed, [Message]));
         TPdfWorkerReportKind.EndProcedureFailed:
@@ -1490,6 +1489,18 @@ begin
           // A kind that this session does not know has nothing to act on
           Exit;
         end;
+      end;
+    end;
+end;
+
+function TPdfViewerSession.WorkerFatalHandler(const Lifetime: IPdfLifetimeToken; const Generation: Integer; const Message: string): TProc;
+begin
+  Result :=
+    procedure
+    begin
+      if Lifetime.IsAlive then
+      begin
+        HandleWorkerFatal(Generation, Message);
       end;
     end;
 end;

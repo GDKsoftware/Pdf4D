@@ -144,6 +144,9 @@ type
     procedure TestResultInTheQueueIsDroppedByClose;
     [Test]
     procedure TestResultInTheQueueIsDroppedByDestroy;
+    // A fatal report of the worker that is still in the queue when the session goes does not keep the dispatcher alive
+    [Test]
+    procedure TestFatalReportInTheQueueDoesNotHoldTheDispatcher;
   end;
 
   [TestFixture]
@@ -1201,6 +1204,37 @@ begin
   finally
     Events.Free;
   end;
+end;
+
+procedure TPdfViewerSessionTests.TestFatalReportInTheQueueDoesNotHoldTheDispatcher;
+begin
+  {$IFDEF PDF4D_TESTS}
+  OpenOrFail(TViewerDocuments.Invoice);
+  const Extracting = TEvent.Create(nil, True, False, '');
+  try
+    TPdfDocumentHandle.StripperHook :=
+      procedure
+      begin
+        Extracting.SetEvent;
+        raise EAccessViolation.Create('Injected access violation');
+      end;
+    FSession.RequestPageText(0, TPdfJobPriority.Visible, nil);
+    const IsExtracting = (Extracting.WaitFor(WaitMs) = TWaitResult.wrSignaled);
+    Assert.IsTrue(IsExtracting, 'The worker did not start the text extraction');
+
+    // Waits for the worker, which ends the job and posts its fatal report; the test does not run that report
+    FSession := nil;
+
+    const HasPostedReport = (FDispatcher.PendingCount > 0);
+    Assert.IsTrue(HasPostedReport, 'The worker posted no fatal report');
+    Assert.AreEqual(1, FDispatcher.RefCount, 'Something besides the test still holds the dispatcher');
+  finally
+    TPdfDocumentHandle.StripperHook := nil;
+    Extracting.Free;
+  end;
+  {$ELSE}
+  Assert.Pass('The hook exists in the test build only');
+  {$ENDIF}
 end;
 
 procedure TPdfViewerSessionTests.TestOpenResultInTheQueueDoesNotReopenAClosedSession;
