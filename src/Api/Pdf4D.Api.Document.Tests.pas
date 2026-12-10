@@ -97,6 +97,9 @@ type
     procedure TestNotAPdfRaisesAParseException;
 
     [Test]
+    procedure TestNilStreamRaisesAnArgumentNilException;
+
+    [Test]
     procedure TestFailedLoadReleasesTheFile;
 
     [Test]
@@ -577,6 +580,18 @@ begin
       LoadFile(FileName);
     end,
     EPdfParseException);
+end;
+
+procedure TApiDocumentTests.TestNilStreamRaisesAnArgumentNilException;
+begin
+  const Stream: TStream = nil;
+
+  Assert.WillRaise(
+    procedure
+    begin
+      TPdfDocument.Load(Stream, TPdfLoadOptions.Default);
+    end,
+    EArgumentNilException);
 end;
 
 class function TApiDocumentTests.ExplicitLimits: TPdfLoadOptions;

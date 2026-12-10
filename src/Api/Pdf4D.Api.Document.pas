@@ -39,7 +39,8 @@ type
     // released. A file that cannot be opened raises EPdfFileException.
     class function Load(const FileName: string): IPdfDocument; overload; static;
     class function Load(const FileName: string; const Options: TPdfLoadOptions): IPdfDocument; overload; static;
-    // The stream stays the property of the caller and must live as long as the document does
+    // The stream stays the property of the caller and must live as long as the document does. A nil stream raises
+    // EArgumentNilException.
     class function Load(const Stream: TStream; const Options: TPdfLoadOptions): IPdfDocument; overload; static;
 
     function PageCount: Integer;
@@ -317,6 +318,11 @@ end;
 
 class function TPdfDocument.Load(const Stream: TStream; const Options: TPdfLoadOptions): IPdfDocument;
 begin
+  if not Assigned(Stream) then
+  begin
+    raise EArgumentNilException.Create('Stream');
+  end;
+
   const Document = TPDDocument.Load(Stream, False, Options);
   const Handle: IPdfDocumentHandle = TPdfDocumentHandle.Create(Document, nil);
   Result := TPdfDocument.Create(Handle);
