@@ -78,9 +78,9 @@ Returns the `/V` of a combo box or list box as separate strings, from the field 
 function Children: TArray<IPdfField>;
 ```
 
-[Pdf4D.Api.Field.Interfaces.pas:30](../../../src/Api/Pdf4D.Api.Field.Interfaces.pas#L30)
+[Pdf4D.Api.Field.Interfaces.pas:31](../../../src/Api/Pdf4D.Api.Field.Interfaces.pas#L31)
 
-Returns the child fields of a non-terminal field. Returns an empty array for a terminal field and when the children cannot be read.
+Returns the child fields of a non-terminal field. Returns an empty array for a terminal field and when the children cannot be read. A kid that is a field of the form already (listed twice, or below another field as well) is left out, with one line in the log for the form, and a form gives at most 100,000 fields.
 
 #### IPdfField.Signature
 
@@ -88,6 +88,6 @@ Returns the child fields of a non-terminal field. Returns an empty array for a t
 function Signature: IPdfSignature;
 ```
 
-[Pdf4D.Api.Field.Interfaces.pas:33](../../../src/Api/Pdf4D.Api.Field.Interfaces.pas#L33)
+[Pdf4D.Api.Field.Interfaces.pas:34](../../../src/Api/Pdf4D.Api.Field.Interfaces.pas#L34)
 
 Returns the signature dictionary (`/V`) of a signed signature field. Returns nil for another kind of field and for a signature field without `/V` or whose `/V` is no dictionary. Nothing is verified.

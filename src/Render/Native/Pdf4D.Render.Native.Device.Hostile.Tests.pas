@@ -22,6 +22,7 @@ uses
   Pdf4D.Render.Device.Interfaces,
   Pdf4D.Render.Native.Backend,
   Pdf4D.Render.Native.Device,
+  Pdf4D.Render.Native.Dash,
   Pdf4D.Render.Native.Scan;
 
 type
@@ -52,6 +53,11 @@ type
     procedure CreateDevice(const Width, Height: Integer);
     // A device of a new backend with a limit of the work of the edge walk
     procedure CreateDeviceWithEdgeWork(const Width, Height: Integer; const MaxEdgeWork: Int64);
+    // A device of a new backend with a limit of the segments that measure a dashed path
+    procedure CreateDeviceWithMeasureSegments(const Width, Height, MaxMeasureSegments: Integer);
+    // One contour of Count curves whose control points lie 1e13 apart; the caller frees it
+    function NewHugeCurves(const Count: Integer): TPdfPath;
+    function DashedStrokeIsRaised(const Path: TPdfPath): Boolean;
     procedure AssertPixelIsRed(const X, Y: Integer);
     procedure AssertStrokeCoversDevice(const Width: Single; const Ctm: TPdfMatrix; const IsButtChecked: Boolean);
     function EdgeWorkIsRaised(const Path: TPdfPath; const Composite: TPdfComposite): Boolean;
@@ -154,6 +160,14 @@ type
     [Test]
     procedure TestMillionsOfDashesDrawNothing;
 
+    // The limit of the segments that measure a dashed path, lowered: a path over it raises before a pixel changes
+    [Test]
+    procedure TestDashedCurvesOverTheMeasureLimitRaiseBeforeDrawing;
+
+    // Curves that need about a million segments each, at the default limit
+    [Test]
+    procedure TestDashedCurvesAtTheDefaultMeasureLimitAreBounded;
+
     [Test]
     procedure TestDeepCurveIsBounded;
 
@@ -237,6 +251,10 @@ const
   // A limit of the work of the edge walk that a zigzag of 2000 segments over the 100 rows of the device is over (its bound is 3.2 million, 12.8
   // million with anti-aliasing), and a rectangle under (a row costs 1024 in the bound, 4 rows per pixel row with anti-aliasing)
   LowEdgeWork = 1000000;
+  // A limit of the segments that measure a dashed path that a line or a curve of the size of a page stays far under
+  LowMeasureSegments = 10000;
+  // The measure splits a curve at most 20 times in two
+  SegmentsOfAHugeCurve = 1048576;
   BytesPerPixel = 4;
   RandomSeed = 4321;
   RandomCallCount = 5000;
@@ -260,6 +278,7 @@ begin
   FDevice := nil;
   // A device sets the limit of the thread for each draw; a low one must not stay for the tests that follow
   TTsScan.SetEdgeWorkLimit(0);
+  TTsDashMeasure.SetSegmentLimit(0);
   FBackend := nil;
 end;
 
@@ -279,6 +298,40 @@ begin
   Limits.MaxEdgeWork := MaxEdgeWork;
   FBackend := TPdfNativeBackend.Create(Limits);
   CreateDevice(Width, Height);
+end;
+
+procedure TPdfNativeHostileTests.CreateDeviceWithMeasureSegments(const Width, Height, MaxMeasureSegments: Integer);
+begin
+  var Limits := TPdfNativeLimits.Default;
+  Limits.MaxMeasureSegments := MaxMeasureSegments;
+  FBackend := TPdfNativeBackend.Create(Limits);
+  CreateDevice(Width, Height);
+end;
+
+function TPdfNativeHostileTests.NewHugeCurves(const Count: Integer): TPdfPath;
+begin
+  Result := TPdfPath.Create;
+  Result.MoveTo(0, 0);
+  for var Index := 1 to Count do
+  begin
+    Result.CubicTo(1E13, 1E13, -1E13, 1E13, 0, Index);
+  end;
+end;
+
+function TPdfNativeHostileTests.DashedStrokeIsRaised(const Path: TPdfPath): Boolean;
+begin
+  var Stroke := NewStroke(1);
+  Stroke.Dashes := [1E30, 1E30];
+
+  Result := False;
+  try
+    FDevice.StrokePath(Path, TPdfMatrix.Identity, Stroke, Red, TPdfComposite.Default);
+  except
+    on EPdfLimitExceededException do
+    begin
+      Result := True;
+    end;
+  end;
 end;
 
 function TPdfNativeHostileTests.IsStressRun: Boolean;
@@ -952,6 +1005,50 @@ begin
   end;
 
   AssertNothingIsDrawn;
+end;
+
+// Each of the three curves takes about a million segments to measure, far over the lowered limit. A dashed path under the limit is drawn
+// on the same device.
+procedure TPdfNativeHostileTests.TestDashedCurvesOverTheMeasureLimitRaiseBeforeDrawing;
+begin
+  CreateDeviceWithMeasureSegments(DeviceSize, DeviceSize, LowMeasureSegments);
+  const Curves = NewHugeCurves(3);
+  try
+    const Watch = TStopwatch.StartNew;
+    Assert.IsTrue(DashedStrokeIsRaised(Curves), 'The stroke raises');
+    AssertWithinTime(Watch, CallLimitMilliseconds, 'A dashed stroke over the limit of the measure');
+    AssertNothingIsDrawn;
+  finally
+    Curves.Free;
+  end;
+
+  const Line = TPdfPath.Create;
+  try
+    Line.MoveTo(10, 50);
+    Line.LineTo(90, 50);
+
+    var Stroke := NewStroke(4);
+    Stroke.Dashes := [20, 10];
+    FDevice.StrokePath(Line, TPdfMatrix.Identity, Stroke, Red, NoAntiAlias);
+  finally
+    Line.Free;
+  end;
+  AssertPixelIsRed(20, 50);
+end;
+
+// Twice as many curves of about a million segments in one contour as the default limit allows, and four more: the stroke raises within the
+// bound. Most of the curves add no length that the rounding of the length so far keeps; they are measured and counted all the same.
+procedure TPdfNativeHostileTests.TestDashedCurvesAtTheDefaultMeasureLimitAreBounded;
+begin
+  const Curves = NewHugeCurves(2 * (TPdfNativeLimits.Default.MaxMeasureSegments div SegmentsOfAHugeCurve) + 4);
+  try
+    const Watch = TStopwatch.StartNew;
+    Assert.IsTrue(DashedStrokeIsRaised(Curves), 'The stroke at the default limit raises');
+    AssertWithinTime(Watch, WorstCaseMilliseconds, 'A dashed stroke over the default limit of the measure');
+    AssertNothingIsDrawn;
+  finally
+    Curves.Free;
+  end;
 end;
 
 procedure TPdfNativeHostileTests.TestDeepCurveIsBounded;

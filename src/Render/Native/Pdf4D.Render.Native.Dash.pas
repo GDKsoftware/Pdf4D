@@ -53,11 +53,24 @@ type
     class function TryCreate(const Intervals: TArray<Single>; const Offset: Single; out Dash: TTsStrokeDash): Boolean; static;
   end;
 
+  // Deviation from tiny-skia, which measures a contour without a bound: the lines and curves of one path are split into at most
+  // SegmentLimit segments to measure them (a curve far larger than any device takes about a million, also where the length that it adds
+  // is lost in the rounding of the length so far), and a path that needs more raises EPdfLimitExceededException. A path under the limit is
+  // measured as tiny-skia does.
+  TTsDashMeasure = record
+  public
+    // The limit of the calling thread; 0 (the start value of a thread) is the default of TPdfNativeLimits. The device sets it from its
+    // limits for each stroke.
+    class function SegmentLimit: Integer; static;
+    class procedure SetSegmentLimit(const Value: Integer); static;
+  end;
+
   // The dashed path of Src; the Rust Path.dash. TTsPathDashHelper.TryDash and the helper of the Stroker unit call it.
   //
   // ResScale can be obtained via TTsPathStroker.ComputeResolutionScale.
   //
-  // Returns False when more than 1_000_000 dashes had to be produced or when the final path has an invalid bounding box.
+  // Returns False when more than 1_000_000 dashes had to be produced or when the final path has an invalid bounding box. Raises
+  // EPdfLimitExceededException when measuring Src takes more segments than TTsDashMeasure.SegmentLimit.
 function TryDashPath(const Src: TTsPath; const Dash: TTsStrokeDash; const ResScale: Single; out Dashed: TTsPath): Boolean;
 
 type
@@ -66,11 +79,19 @@ type
     //
     // ResScale can be obtained via TTsPathStroker.ComputeResolutionScale.
     //
-    // Returns False when more than 1_000_000 dashes had to be produced or when the final path has an invalid bounding box.
+    // Returns False when more than 1_000_000 dashes had to be produced or when the final path has an invalid bounding box. Raises
+    // EPdfLimitExceededException when measuring the path takes more segments than TTsDashMeasure.SegmentLimit.
     function TryDash(const Dash: TTsStrokeDash; const ResScale: Single; out Dashed: TTsPath): Boolean;
   end;
 
 implementation
+
+uses
+  Pdf4D.Common.Defines,
+  Pdf4D.Render.Native.Limits;
+
+threadvar
+  GSegmentLimit: Integer;
 
 const
   MaxDashCount = 1000000;
@@ -103,12 +124,18 @@ type
   public
     Segments: TArray<TTsDashSegment>;
     SegmentCount: Integer;
+    // How many segments this contour may measure (what the contours before it left of the limit of the path) and how many it did.
+    // A segment that adds no length is measured as well, although it is not kept in Segments.
+    SegmentBudget: Integer;
+    MeasuredCount: Integer;
     Points: TArray<TTsPoint>;
     PointCount: Integer;
     TotalLength: Single;
     IsClosed: Boolean;
 
     procedure AddPoint(const Pt: TTsPoint);
+    // Raises EPdfLimitExceededException when the contour has measured as many segments as its budget
+    procedure CountMeasuredSegment;
     procedure AddSegment(const Distance: Single; const PointIndex: Integer; const TValue: Cardinal; const Kind: TTsSegmentKind);
 
     procedure PushSegment(const StartDistance, StopDistance: Single; const StartWithMoveTo: Boolean; var Pb: TTsPathBuilder);
@@ -124,6 +151,7 @@ type
   private
     FIter: TTsPathSegmentsIter;
     FTolerance: Single;
+    FSegmentBudget: Integer;
 
   public
     class function Create(const Path: TTsPath; const ResScale: Single): TTsContourMeasureIter; static;
@@ -159,6 +187,26 @@ begin
   const Whole: Single = TValue;
 
   Result := Whole * MaxTReciprocal;
+end;
+
+{ TTsDashMeasure }
+
+class function TTsDashMeasure.SegmentLimit: Integer;
+begin
+  const ThreadLimit = GSegmentLimit;
+  const IsSet = (ThreadLimit > 0);
+  if IsSet then
+  begin
+    Exit(ThreadLimit);
+  end;
+
+  const DefaultLimits = TPdfNativeLimits.Default;
+  Result := DefaultLimits.MaxMeasureSegments;
+end;
+
+class procedure TTsDashMeasure.SetSegmentLimit(const Value: Integer);
+begin
+  GSegmentLimit := Value;
 end;
 
 { TTsStrokeDash }
@@ -280,12 +328,28 @@ begin
   Inc(PointCount);
 end;
 
+procedure TTsContourMeasure.CountMeasuredSegment;
+begin
+  const IsBudgetSpent = (MeasuredCount >= SegmentBudget);
+  if IsBudgetSpent then
+  begin
+    raise EPdfLimitExceededException.CreateFmt('Measuring the dashed path takes more than the limit of %d segments',
+                                               [TTsDashMeasure.SegmentLimit]);
+  end;
+
+  Inc(MeasuredCount);
+end;
+
 procedure TTsContourMeasure.AddSegment(const Distance: Single; const PointIndex: Integer; const TValue: Cardinal;
                                        const Kind: TTsSegmentKind);
 begin
   if SegmentCount = Length(Segments) then
   begin
-    SetLength(Segments, SegmentCount * 2 + 8);
+    // Never more than the budget (every segment that is kept was counted first), so that the memory of a contour is bound by the limit
+    // and not by twice the limit
+    const Doubled = Int64(SegmentCount) * 2 + 8;
+    const Capacity = Min(Doubled, Int64(SegmentBudget));
+    SetLength(Segments, Integer(Capacity));
   end;
 
   Segments[SegmentCount].Distance := Distance;
@@ -658,6 +722,8 @@ end;
 
 function TTsContourMeasure.ComputeLineSeg(const P0, P1: TTsPoint; const Distance: Single; const PointIndex: Integer): Single;
 begin
+  CountMeasuredSegment;
+
   const D: Single = P0.Distance(P1);
   const PrevD: Single = Distance;
 
@@ -725,6 +791,8 @@ begin
   end
   else
   begin
+    CountMeasuredSegment;
+
     const D: Single = P0.Distance(P2);
     const PrevD: Single = Result;
 
@@ -758,6 +826,8 @@ begin
   end
   else
   begin
+    CountMeasuredSegment;
+
     const D: Single = P0.Distance(P3);
     const PrevD: Single = Result;
 
@@ -775,6 +845,7 @@ class function TTsContourMeasureIter.Create(const Path: TTsPath; const ResScale:
 begin
   Result.FIter := Path.Segments;
   Result.FTolerance := CheapDistLimit * TTsScalar.Invert(ResScale);
+  Result.FSegmentBudget := TTsDashMeasure.SegmentLimit;
 end;
 
 function TTsContourMeasureIter.TryNext(out Contour: TTsContourMeasure): Boolean;
@@ -785,6 +856,7 @@ begin
   //
   // We do this check below, and in compute_quad_segs and compute_cubic_segs
   Contour := Default(TTsContourMeasure);
+  Contour.SegmentBudget := FSegmentBudget;
 
   var PointIndex := 0;
   var Distance: Single := 0;
@@ -876,6 +948,7 @@ begin
     end;
   end;
 
+  Dec(FSegmentBudget, Contour.MeasuredCount);
   Contour.TotalLength := Distance;
   Contour.IsClosed := HaveSeenClose;
 

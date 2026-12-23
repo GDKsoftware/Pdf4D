@@ -36,9 +36,12 @@ type
     // The bytes of /Contents as the file holds them (usually a DER encoded PKCS#7 object padded with zeros). An encrypted
     // document does not encrypt them, so they are never decrypted. Empty when /Contents is no string.
     function Contents: TBytes;
-    // True when ByteRange is made of pairs, starts at offset 0, never goes back and ends at the end of the file: the
-    // signature covers the file as it is. False after an incremental update that came after the signature, and for a
-    // ByteRange that is missing or malformed.
+    // True when the signed bytes are the whole file except the signature value itself: ByteRange has exactly two
+    // ranges, the first starts at offset 0, the second ends at the end of the file, and the gap between them is one
+    // hexadecimal string and nothing else, whose bytes are the bytes of Contents. False after an incremental update
+    // that came after the signature, for a ByteRange that is missing or malformed, and for a gap that holds anything
+    // else. The signature itself is not verified: True says which bytes a verifier has to hash, not that the hash
+    // is right.
     function CoversWholeDocument: Boolean;
   end;
 

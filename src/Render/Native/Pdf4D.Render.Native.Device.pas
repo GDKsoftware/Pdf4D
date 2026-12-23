@@ -104,6 +104,7 @@ uses
   Pdf4D.Render.StrokeNormalizer,
   Pdf4D.Render.Native.Scalar,
   Pdf4D.Render.Native.Color,
+  Pdf4D.Render.Native.Dash,
   Pdf4D.Render.Native.Stroker,
   Pdf4D.Render.Native.Scan,
   Pdf4D.Render.Native.Painter,
@@ -363,6 +364,7 @@ begin
   const FloatState = TTsFloatMode.Enter;
   try
     TTsScan.SetEdgeWorkLimit(FLimits.MaxEdgeWork);
+    TTsDashMeasure.SetSegmentLimit(FLimits.MaxMeasureSegments);
     CheckVerbCount(Path);
     DoStrokePath(Path, Transform, Stroke, Paint, Composite);
   finally

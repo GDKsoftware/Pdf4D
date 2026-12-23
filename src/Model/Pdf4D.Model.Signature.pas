@@ -10,7 +10,8 @@ interface
 uses
   System.SysUtils,
   Pdf4D.Common.Log,
-  Pdf4D.Cos.Dictionary;
+  Pdf4D.Cos.Dictionary,
+  Pdf4D.IO.RandomAccessRead;
 
 type
   // A signature dictionary (the /V of a signature field). A view on the dictionary: it owns nothing, the dictionary
@@ -31,6 +32,13 @@ type
     function GetContents: TBytes;
     procedure LogWarning(const Message: string);
 
+    class function IsHexWhiteSpace(const Value: Integer): Boolean; static;
+    class function TryGetHexValue(const Value: Integer; out HexValue: Byte): Boolean; static;
+    class function IsDigitOfContents(const HexValue: Byte; const DigitIndex: Int64; const Contents: TBytes): Boolean; static;
+    function TryGetGap(const FileLength: Int64; out GapStart, GapEnd: Int64): Boolean;
+    function IsGapTheContents(const Source: TRandomAccessRead; const GapStart, GapEnd: Int64): Boolean;
+    function HexDigitsAreTheContents(const Source: TRandomAccessRead; const DigitsEnd: Int64; const Contents: TBytes): Boolean;
+
   public
     // The dictionary is not owned. Log may be nil.
     constructor Create(const Dictionary: TCosDictionary; const Log: TPdfLog);
@@ -38,11 +46,19 @@ type
     // Port of getSignDate: /M read like the dates of /Info (TDateConverter). False when /M is missing or its text is no date.
     function TryGetSignDate(out Value: TDateTime; out OffsetMinutes: Integer): Boolean;
 
-    // Not in PDFBox: what its signature examples check before they verify. True when /ByteRange has pairs of offset and
-    // length, starts at offset 0, has no range that goes back or has a negative length, and its last range ends at the end
-    // of the file (byteRange[2] + byteRange[3] = file length for the usual four values). A file with an incremental update
-    // after the signature gives False.
-    function CoversFile(const FileLength: Int64): Boolean;
+    // Not in PDFBox: what a verifier checks about /ByteRange before it trusts the digest. Source is the file of the
+    // document; its position is the same afterwards. True when all of this holds:
+    // - /ByteRange has exactly four values, two pairs of offset and length;
+    // - the first range starts at offset 0 and is not empty, the second starts behind it and ends at the end of the file;
+    // - the gap between the ranges is one hexadecimal string and nothing else: it starts with '<', ends with '>' and
+    //   holds only hexadecimal digits and white space in between;
+    // - the bytes of that string are the bytes of the /Contents of this dictionary.
+    // So every byte of the file is signed except the signature value itself. A file with an incremental update after
+    // the signature gives False, and so does a /Contents that is written as a literal string (ISO 32000 asks for a
+    // hexadecimal string) or that is not in the file as it is (a signature dictionary in an object stream).
+    // Not checked: the signature itself, and that the gap is at the place where the parser read /Contents; the string
+    // in the gap is compared with /Contents by its bytes.
+    function CoversFile(const Source: TRandomAccessRead): Boolean;
 
     // Port of getFilter and getSubFilter (getNameAsString: a name or a string)
     property Filter: string read GetFilter;
@@ -73,6 +89,9 @@ uses
 const
   // What COSArray.getInt gives for an item that is no number
   MissingByteRangeValue = -1;
+  ByteRangeValueCount = 4;
+  // The '<' and the '>' of a hexadecimal string
+  MinimumGapLength = 2;
 
 { TPDSignature }
 
@@ -174,39 +193,123 @@ begin
   end;
 end;
 
-function TPDSignature.CoversFile(const FileLength: Int64): Boolean;
+function TPDSignature.CoversFile(const Source: TRandomAccessRead): Boolean;
 begin
+  var GapStart: Int64;
+  var GapEnd: Int64;
+  Result := (TryGetGap(Source.Length, GapStart, GapEnd) and IsGapTheContents(Source, GapStart, GapEnd));
+end;
+
+// The gap between the two ranges of a /ByteRange that starts at offset 0 and ends at the end of the file
+function TPDSignature.TryGetGap(const FileLength: Int64; out GapStart, GapEnd: Int64): Boolean;
+begin
+  GapStart := 0;
+  GapEnd := 0;
   const Ranges = GetByteRange;
-  const IsPaired = ((Length(Ranges) >= 2) and not Odd(Length(Ranges)));
-  if not IsPaired then
+  const HasTwoPairs = (Length(Ranges) = ByteRangeValueCount);
+  if not HasTwoPairs then
   begin
     if Length(Ranges) > 0 then
     begin
-      LogWarning(Format('The /ByteRange of a signature has %d values, not pairs of offset and length', [Length(Ranges)]));
+      LogWarning(Format('The /ByteRange of a signature has %d values, not two pairs of offset and length', [Length(Ranges)]));
     end;
     Exit(False);
   end;
 
-  if Ranges[0] <> 0 then
+  const StartsAtTheStart = ((Ranges[0] = 0) and (Ranges[1] > 0));
+  const HasGapForAString = ((Ranges[2] >= MinimumGapLength) and (Ranges[2] <= FileLength) and (Ranges[1] <= Ranges[2] - MinimumGapLength));
+  Result := (StartsAtTheStart and HasGapForAString and (Ranges[3] = FileLength - Ranges[2]));
+  if Result then
+  begin
+    GapStart := Ranges[1];
+    GapEnd := Ranges[2];
+  end;
+end;
+
+function TPDSignature.IsGapTheContents(const Source: TRandomAccessRead; const GapStart, GapEnd: Int64): Boolean;
+begin
+  const Contents = GetContents;
+  const HasNoContents = (Length(Contents) = 0);
+  if HasNoContents then
   begin
     Exit(False);
   end;
 
-  var RangeEnd: Int64 := 0;
-  var Index := 0;
-  while Index < Length(Ranges) do
+  // The parser of the document reads from the same source
+  const OriginalPosition = Source.GetPosition;
+  try
+    Source.Seek(GapStart);
+    Result := ((Source.Read = Ord('<')) and HexDigitsAreTheContents(Source, GapEnd - 1, Contents) and (Source.Read = Ord('>')));
+  finally
+    Source.Seek(OriginalPosition);
+  end;
+end;
+
+// Reads up to DigitsEnd. An odd number of digits stands for a last digit of 0, as the parser reads a hexadecimal string.
+function TPDSignature.HexDigitsAreTheContents(const Source: TRandomAccessRead; const DigitsEnd: Int64; const Contents: TBytes): Boolean;
+begin
+  var DigitCount: Int64 := 0;
+  while Source.GetPosition < DigitsEnd do
   begin
-    const Offset = Ranges[Index];
-    const Count = Ranges[Index + 1];
-    const IsInOrder = ((Offset >= RangeEnd) and (Count >= 0) and (Count <= High(Int64) - Offset));
-    if not IsInOrder then
+    const NextByte = Source.Read;
+    if not IsHexWhiteSpace(NextByte) then
     begin
-      Exit(False);
+      var HexValue: Byte;
+      const IsNextDigitOfContents = (TryGetHexValue(NextByte, HexValue) and IsDigitOfContents(HexValue, DigitCount, Contents));
+      if not IsNextDigitOfContents then
+      begin
+        Exit(False);
+      end;
+      Inc(DigitCount);
     end;
-    RangeEnd := Offset + Count;
-    Inc(Index, 2);
   end;
-  Result := (RangeEnd = FileLength);
+
+  const HoldsEveryByte = ((DigitCount + 1) div 2 = Length(Contents));
+  const MissingDigitIsZero = ((not Odd(DigitCount)) or IsDigitOfContents(0, DigitCount, Contents));
+  Result := (HoldsEveryByte and MissingDigitIsZero);
+end;
+
+class function TPDSignature.IsDigitOfContents(const HexValue: Byte; const DigitIndex: Int64; const Contents: TBytes): Boolean;
+begin
+  const ByteIndex = DigitIndex div 2;
+  const IsBehindTheContents = (ByteIndex >= Length(Contents));
+  if IsBehindTheContents then
+  begin
+    Exit(False);
+  end;
+
+  const ContentsByte = Contents[ByteIndex];
+  if Odd(DigitIndex) then
+  begin
+    Result := (HexValue = (ContentsByte and $0F));
+  end
+  else
+  begin
+    Result := (HexValue = (ContentsByte shr 4));
+  end;
+end;
+
+// The white space that the parser skips inside a hexadecimal string, without the backspace that it skips as well
+class function TPDSignature.IsHexWhiteSpace(const Value: Integer): Boolean;
+begin
+  case Value of
+    9, 10, 12, 13, 32 : Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+class function TPDSignature.TryGetHexValue(const Value: Integer; out HexValue: Byte): Boolean;
+begin
+  Result := True;
+  case Value of
+    Ord('0')..Ord('9') : HexValue := Byte(Value - Ord('0'));
+    Ord('a')..Ord('f') : HexValue := Byte(Value - Ord('a') + 10);
+    Ord('A')..Ord('F') : HexValue := Byte(Value - Ord('A') + 10);
+  else
+    HexValue := 0;
+    Result := False;
+  end;
 end;
 
 end.

@@ -1042,8 +1042,11 @@ begin
     CellColor := TPDColor.Create(ColorSpace, Color.Components);
   end;
 
+  // Cell keeps the bitmap of the paint until the action is done: the action may draw a soft mask, whose patterns can push this paint out of
+  // the cache
   var Paint: TPdfPaint;
-  if FTilingPaints.TryGetPaint(Pattern, ColorSpace, CellColor, FPageToDevice, Area, Paint) then
+  var Cell: IPdfTilingCell;
+  if FTilingPaints.TryGetPaint(Pattern, ColorSpace, CellColor, FPageToDevice, Area, Paint, Cell) then
   begin
     Action(Paint);
   end;

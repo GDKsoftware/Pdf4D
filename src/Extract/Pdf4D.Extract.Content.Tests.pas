@@ -96,6 +96,9 @@ type
     procedure TestCyclicFieldKidsTerminate;
 
     [Test]
+    procedure TestFieldKidListedTwiceIsReadOnce;
+
+    [Test]
     procedure TestImagesKeepsThePageAlive;
 
     [Test]
@@ -521,6 +524,39 @@ begin
     const Document = OpenBuilder(Builder).Document;
 
     Assert.IsTrue(Length(Document.Fields) <= 1, 'the field tree is read');
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TPdfContentTests.TestFieldKidListedTwiceIsReadOnce;
+begin
+  // Every level that lists its kid twice would double the nodes: 4095 of them for these levels
+  const Levels = 11;
+  const FirstField = 10;
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, Format('<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [%d 0 R] >> >>', [FirstField]));
+    Builder.AddObject(2, '<< /Type /Pages /Kids [5 0 R] /Count 1 >>');
+    Builder.AddObject(5, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>');
+    for var Level := 0 to Levels - 1 do
+    begin
+      const Next = FirstField + Level + 1;
+      Builder.AddObject(FirstField + Level, Format('<< /T (n) /Kids [%d 0 R %d 0 R] >>', [Next, Next]));
+    end;
+    Builder.AddObject(FirstField + Levels, '<< /T (end) /FT /Tx >>');
+    Builder.SetRoot(1);
+    const Document = OpenBuilder(Builder).Document;
+
+    var Nodes := Document.Fields;
+    var Depth := 0;
+    while Length(Nodes) > 0 do
+    begin
+      Assert.AreEqual(1, Integer(Length(Nodes)), Format('level %d lists its field once', [Depth]));
+      Inc(Depth);
+      Nodes := Nodes[0].Children;
+    end;
+    Assert.AreEqual(Levels + 1, Depth);
   finally
     Builder.Free;
   end;

@@ -25,11 +25,10 @@ type
     function HasLogLine(const Fragment: string): Boolean;
     // A document with one page and a form whose /Fields are the given references; the objects 3 to 9 are free, except 3 (the form)
     class function NewFormBuilder(const Fields: string): TTestPdfBuilder; static;
-    // The file of the builder with the last value of /ByteRange set so that the range ends at the end of the file. The
-    // signature dictionary holds "/ByteRange [0 10 20 9999999999]": the placeholder keeps the length of the file.
-    class function WithByteRangeToTheEnd(const Builder: TTestPdfBuilder): TBytes; static;
-    class function Latin1Text(const Data: TBytes): string; static;
-    class function Latin1Bytes(const Text: string): TBytes; static;
+    // The file of a document whose one signature field has SignedEntries and a /ByteRange placeholder
+    class function UnsignedFile: TBytes; static;
+    // That file with the /ByteRange set to the two ranges around the /Contents of the signature
+    class function SignedFile: TBytes; static;
 
   public
     [Setup]
@@ -75,6 +74,12 @@ type
     procedure TestIncrementalUpdateAfterSigningIsNotCovered;
 
     [Test]
+    procedure TestGapThatHoldsMoreThanTheContentsIsNotCovered;
+
+    [Test]
+    procedure TestMoreThanTwoRangesAreNotCovered;
+
+    [Test]
     procedure TestMalformedByteRangeIsLoggedNotRaised;
 
     [Test]
@@ -93,12 +98,14 @@ uses
   Pdf4D.Common.Defines,
   Pdf4D.Encryption.Exemptions.Tests,
   Pdf4D.Model.Field,
+  Pdf4D.Model.Signature.Tests,
   Pdf4D.Model.Tests.Support;
 
 const
-  ByteRangePlaceholder = '9999999999';
+  ContentsText = '<30820100A0>';
+  LastLengthPlaceholder = '9999999999';
   SignedEntries = '/Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /Name (Jan Jansen) /Reason (Approved) ' +
-                  '/Location (Hengelo) /ContactInfo (jan@example.com) /M (D:20260304100130+01''00'') /Contents <30820100A0>';
+                  '/Location (Hengelo) /ContactInfo (jan@example.com) /M (D:20260304100130+01''00'') /Contents ' + ContentsText;
   DocumentIdValue: array[0..15] of Byte = ($0F, $1E, $2D, $3C, $4B, $5A, $69, $78, $87, $96, $A5, $B4, $C3, $D2, $E1, $F0);
   RawContents = 'RAW-CMS-BYTES';
   ReasonText = 'Encrypted reason';
@@ -156,32 +163,20 @@ begin
   end;
 end;
 
-class function TApiSignatureTests.Latin1Text(const Data: TBytes): string;
+class function TApiSignatureTests.UnsignedFile: TBytes;
 begin
-  SetLength(Result, Length(Data));
-  for var Index := 0 to High(Data) do
-  begin
-    Result[Index + 1] := Char(Data[Index]);
+  const Builder = NewFormBuilder('4 0 R');
+  try
+    Builder.AddObject(4, Format('<< /T (Approval) /FT /Sig /V << %s /ByteRange %s >> >>', [SignedEntries, TSignatureTestFile.ByteRangePlaceholder]));
+    Result := Builder.Build(TXrefStyle.Table);
+  finally
+    Builder.Free;
   end;
 end;
 
-class function TApiSignatureTests.Latin1Bytes(const Text: string): TBytes;
+class function TApiSignatureTests.SignedFile: TBytes;
 begin
-  SetLength(Result, Length(Text));
-  for var Index := 1 to Length(Text) do
-  begin
-    Result[Index - 1] := Byte(Ord(Text[Index]));
-  end;
-end;
-
-class function TApiSignatureTests.WithByteRangeToTheEnd(const Builder: TTestPdfBuilder): TBytes;
-begin
-  const Text = Latin1Text(Builder.Build(TXrefStyle.Table));
-  const Position = Text.IndexOf(ByteRangePlaceholder);
-  Assert.IsTrue((Position >= 0) and (Text.LastIndexOf(ByteRangePlaceholder) = Position), 'The file has one placeholder');
-  // The last range starts at 20 and ends at the end of the file
-  const LastLength = Format('%.10d', [Length(Text) - 20]);
-  Result := Latin1Bytes(Text.Replace(ByteRangePlaceholder, LastLength));
+  Result := TSignatureTestFile.SignedAround(UnsignedFile, ContentsText);
 end;
 
 procedure TApiSignatureTests.TestNoFormGivesNoSignatures;
@@ -399,43 +394,63 @@ end;
 
 procedure TApiSignatureTests.TestByteRangeToTheEndCoversTheWholeDocument;
 begin
-  const Builder = NewFormBuilder('4 0 R');
-  try
-    Builder.AddObject(4, Format('<< /T (Approval) /FT /Sig /V << %s /ByteRange [0 10 20 %s] >> >>', [SignedEntries, ByteRangePlaceholder]));
-    const Data = WithByteRangeToTheEnd(Builder);
-    const Document = Load(Data);
+  const Data = SignedFile;
+  const Document = Load(Data);
 
-    const Signature = Document.Signatures[0];
-    Assert.AreEqual<Int64>(Length(Data), Signature.ByteRange[2] + Signature.ByteRange[3]);
-    Assert.IsTrue(Signature.CoversWholeDocument);
-  finally
-    Builder.Free;
-  end;
+  const Signature = Document.Signatures[0];
+  Assert.AreEqual<Int64>(Length(Data), Signature.ByteRange[2] + Signature.ByteRange[3]);
+  Assert.IsTrue(Signature.CoversWholeDocument);
 end;
 
 procedure TApiSignatureTests.TestIncrementalUpdateAfterSigningIsNotCovered;
 begin
+  const Signed = SignedFile;
+
+  const Update = TTestPdfBuilder.Create;
+  try
+    Update.AddObject(3, '<< /Fields [4 0 R 30 0 R] /SigFlags 3 >>');
+    Update.AddObject(30, '<< /T (added) /FT /Tx /V (after signing) >>');
+    Update.SetRoot(1);
+    Update.MinimumSize := 31;
+    const Updated = Update.AppendIncrementalUpdate(Signed, TXrefStyle.Table);
+    const Document = Load(Updated);
+
+    Assert.AreEqual<Integer>(2, Length(Document.Fields));
+    Assert.AreEqual<Integer>(1, Length(Document.Signatures));
+    Assert.AreEqual<Int64>(Length(Signed), Document.Signatures[0].ByteRange[2] + Document.Signatures[0].ByteRange[3]);
+    Assert.IsFalse(Document.Signatures[0].CoversWholeDocument);
+  finally
+    Update.Free;
+  end;
+end;
+
+// Two ranges from offset 0 to the end of the file do not cover the file when the gap between them holds its objects
+procedure TApiSignatureTests.TestGapThatHoldsMoreThanTheContentsIsNotCovered;
+begin
+  const EdgeLength = 10;
+  const Unsigned = UnsignedFile;
+  const Data = TSignatureTestFile.WithByteRange(Unsigned, 0, EdgeLength, Length(Unsigned) - EdgeLength, EdgeLength);
+  const Document = Load(Data);
+
+  const Signature = Document.Signatures[0];
+  Assert.AreEqual<Int64>(Length(Data), Signature.ByteRange[2] + Signature.ByteRange[3]);
+  Assert.IsFalse(Signature.CoversWholeDocument);
+end;
+
+procedure TApiSignatureTests.TestMoreThanTwoRangesAreNotCovered;
+begin
   const Builder = NewFormBuilder('4 0 R');
   try
-    Builder.AddObject(4, Format('<< /T (Approval) /FT /Sig /V << %s /ByteRange [0 10 20 %s] >> >>', [SignedEntries, ByteRangePlaceholder]));
-    const Signed = WithByteRangeToTheEnd(Builder);
+    Builder.AddObject(4, Format('<< /T (Approval) /FT /Sig /V << %s /ByteRange [0 10 20 10 40 %s] >> >>', [SignedEntries, LastLengthPlaceholder]));
+    const Data = Builder.Build(TXrefStyle.Table);
+    const LastLength = TEncoding.ASCII.GetBytes(Format('%.10d', [Length(Data) - 40]));
+    Move(LastLength[0], Data[TSignatureTestFile.OffsetOf(Data, LastLengthPlaceholder)], Length(LastLength));
+    const Document = Load(Data);
 
-    const Update = TTestPdfBuilder.Create;
-    try
-      Update.AddObject(3, '<< /Fields [4 0 R 30 0 R] /SigFlags 3 >>');
-      Update.AddObject(30, '<< /T (added) /FT /Tx /V (after signing) >>');
-      Update.SetRoot(1);
-      Update.MinimumSize := 31;
-      const Updated = Update.AppendIncrementalUpdate(Signed, TXrefStyle.Table);
-      const Document = Load(Updated);
-
-      Assert.AreEqual<Integer>(2, Length(Document.Fields));
-      Assert.AreEqual<Integer>(1, Length(Document.Signatures));
-      Assert.AreEqual<Int64>(Length(Signed), Document.Signatures[0].ByteRange[2] + Document.Signatures[0].ByteRange[3]);
-      Assert.IsFalse(Document.Signatures[0].CoversWholeDocument);
-    finally
-      Update.Free;
-    end;
+    const Ranges = Document.Signatures[0].ByteRange;
+    Assert.AreEqual<Integer>(6, Length(Ranges));
+    Assert.AreEqual<Int64>(Length(Data), Ranges[4] + Ranges[5], 'the last range ends at the end of the file');
+    Assert.IsFalse(Document.Signatures[0].CoversWholeDocument);
   finally
     Builder.Free;
   end;

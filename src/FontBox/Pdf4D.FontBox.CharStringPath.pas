@@ -86,6 +86,8 @@ type
     FLookup: TFunc<string, TBytes>;
     FLog: TPdfLog;
     FSeacDepth: Integer;
+    // Of the glyph that is rendered: this charstring and every seac component count against it
+    FBudget: TCharStringBudget;
     // Set when the items come from a Type 2 charstring: a seac component is then a Type 2 charstring too
     FIsType2: Boolean;
     FGlobalSubrs: TArray<TBytes>;
@@ -116,16 +118,16 @@ type
     procedure AppendComponent(const Code: Integer; const DeltaX, DeltaY: Double);
 
   public
-    constructor Create(const Subrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>; const Log: TPdfLog;
-                       const SeacDepth: Integer);
+    constructor Create(const Subrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>; const Log: TPdfLog; const SeacDepth: Integer;
+                       const Budget: TCharStringBudget);
     destructor Destroy; override;
 
     // The caller owns the outline. A charstring that is damaged gives the outline up to the damage.
-    class function Render(const CharString: TBytes; const Subrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>;
-                          const Log: TPdfLog; const SeacDepth: Integer): TGlyphOutline; static;
+    class function Render(const CharString: TBytes; const Subrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>; const Log: TPdfLog;
+                          const SeacDepth: Integer; const Budget: TCharStringBudget): TGlyphOutline; static;
     // The outline of a sequence that TType2Converter made. The accents of seac are left out without a Lookup.
-    class function RenderConverted(const Items: TList<TCharStringItem>; const GlobalSubrs, LocalSubrs: TArray<TBytes>;
-                                   const Lookup: TFunc<string, TBytes>; const Log: TPdfLog; const SeacDepth: Integer): TGlyphOutline; static;
+    class function RenderConverted(const Items: TList<TCharStringItem>; const GlobalSubrs, LocalSubrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>;
+                                   const Log: TPdfLog; const SeacDepth: Integer; const Budget: TCharStringBudget): TGlyphOutline; static;
   end;
 
   // Type2CharString.convertType1ToType2: the Type 2 operators become the Type 1 operators that the renderer knows
@@ -178,7 +180,7 @@ type
 
   public
     class function Outline(const CharString: TBytes; const GlobalSubrs, LocalSubrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>;
-                           const Log: TPdfLog; const SeacDepth: Integer): TGlyphOutline; static;
+                           const Log: TPdfLog; const SeacDepth: Integer; const Budget: TCharStringBudget): TGlyphOutline; static;
   end;
 
 { TGlyphOutline }
@@ -308,8 +310,8 @@ end;
 
 { TType1Renderer }
 
-constructor TType1Renderer.Create(const Subrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>; const Log: TPdfLog;
-                                  const SeacDepth: Integer);
+constructor TType1Renderer.Create(const Subrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>; const Log: TPdfLog; const SeacDepth: Integer;
+                                  const Budget: TCharStringBudget);
 begin
   inherited Create;
   FOutline := TGlyphOutline.Create;
@@ -317,6 +319,7 @@ begin
   FLookup := Lookup;
   FLog := Log;
   FSeacDepth := SeacDepth;
+  FBudget := Budget;
   FNumbers := TList<Double>.Create;
   FFlexPoints := TList<TPointF>.Create;
 end;
@@ -329,12 +332,12 @@ begin
   inherited;
 end;
 
-class function TType1Renderer.Render(const CharString: TBytes; const Subrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>;
-                                     const Log: TPdfLog; const SeacDepth: Integer): TGlyphOutline;
+class function TType1Renderer.Render(const CharString: TBytes; const Subrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>; const Log: TPdfLog;
+                                     const SeacDepth: Integer; const Budget: TCharStringBudget): TGlyphOutline;
 begin
-  const Renderer = TType1Renderer.Create(Subrs, Lookup, Log, SeacDepth);
+  const Renderer = TType1Renderer.Create(Subrs, Lookup, Log, SeacDepth, Budget);
   try
-    const Reader = TType1Reader.Create(Subrs, Log);
+    const Reader = TType1Reader.Create(Subrs, Log, Budget);
     try
       try
         Reader.ReadAll(CharString);
@@ -344,7 +347,13 @@ begin
           Renderer.Warn(Type1DamageMessage, [Failure.Message]);
         end;
       end;
-      Renderer.Interpret(Reader.Items);
+
+      Budget.Open(CharString);
+      try
+        Renderer.Interpret(Reader.Items);
+      finally
+        Budget.CloseLast;
+      end;
     finally
       Reader.Free;
     end;
@@ -368,10 +377,10 @@ begin
   end;
 end;
 
-class function TType1Renderer.RenderConverted(const Items: TList<TCharStringItem>; const GlobalSubrs, LocalSubrs: TArray<TBytes>;
-                                              const Lookup: TFunc<string, TBytes>; const Log: TPdfLog; const SeacDepth: Integer): TGlyphOutline;
+class function TType1Renderer.RenderConverted(const Items: TList<TCharStringItem>; const GlobalSubrs, LocalSubrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>;
+                                              const Log: TPdfLog; const SeacDepth: Integer; const Budget: TCharStringBudget): TGlyphOutline;
 begin
-  const Renderer = TType1Renderer.Create(LocalSubrs, Lookup, Log, SeacDepth);
+  const Renderer = TType1Renderer.Create(LocalSubrs, Lookup, Log, SeacDepth, Budget);
   try
     Renderer.FIsType2 := True;
     Renderer.FGlobalSubrs := GlobalSubrs;
@@ -665,15 +674,20 @@ begin
     Warn('Invalid seac character %s', [GlyphName]);
     Exit;
   end;
+  if FBudget.IsOpen(CharString) then
+  begin
+    raise EPdfParseException.CreateFmt('The seac character %s is composed of itself', [GlyphName]);
+  end;
+  FBudget.CountComponent;
 
   var Component: TGlyphOutline;
   if FIsType2 then
   begin
-    Component := TType2Pipeline.Outline(CharString, FGlobalSubrs, FSubrs, FLookup, FLog, FSeacDepth + 1);
+    Component := TType2Pipeline.Outline(CharString, FGlobalSubrs, FSubrs, FLookup, FLog, FSeacDepth + 1, FBudget);
   end
   else
   begin
-    Component := TType1Renderer.Render(CharString, FSubrs, FLookup, FLog, FSeacDepth + 1);
+    Component := TType1Renderer.Render(CharString, FSubrs, FLookup, FLog, FSeacDepth + 1, FBudget);
   end;
   try
     FOutline.Append(Component, DeltaX, DeltaY);
@@ -1086,10 +1100,10 @@ begin
   end;
 end;
 
-class function TType2Pipeline.Outline(const CharString: TBytes; const GlobalSubrs, LocalSubrs: TArray<TBytes>;
-                                      const Lookup: TFunc<string, TBytes>; const Log: TPdfLog; const SeacDepth: Integer): TGlyphOutline;
+class function TType2Pipeline.Outline(const CharString: TBytes; const GlobalSubrs, LocalSubrs: TArray<TBytes>; const Lookup: TFunc<string, TBytes>;
+                                      const Log: TPdfLog; const SeacDepth: Integer; const Budget: TCharStringBudget): TGlyphOutline;
 begin
-  const Reader = TType2Reader.Create(GlobalSubrs, LocalSubrs, 0, 0, Log);
+  const Reader = TType2Reader.Create(GlobalSubrs, LocalSubrs, Log, Budget);
   try
     const Converter = TType2Converter.Create;
     try
@@ -1109,7 +1123,13 @@ begin
           WarnDamage(Log, Failure.Message);
         end;
       end;
-      Result := TType1Renderer.RenderConverted(Converter.Converted, GlobalSubrs, LocalSubrs, Lookup, Log, SeacDepth);
+
+      Budget.Open(CharString);
+      try
+        Result := TType1Renderer.RenderConverted(Converter.Converted, GlobalSubrs, LocalSubrs, Lookup, Log, SeacDepth, Budget);
+      finally
+        Budget.CloseLast;
+      end;
     finally
       Converter.Free;
     end;
@@ -1123,22 +1143,32 @@ end;
 class function TCharStringPath.Type1Path(const CharString: TBytes; const Subrs: TArray<TBytes>;
                                          const Lookup: TFunc<string, TBytes>; const Log: TPdfLog): TPdfPath;
 begin
-  const Outline = TType1Renderer.Render(CharString, Subrs, Lookup, Log, 0);
+  const Budget = TCharStringBudget.Create;
   try
-    Result := Outline.ToPath;
+    const Outline = TType1Renderer.Render(CharString, Subrs, Lookup, Log, 0, Budget);
+    try
+      Result := Outline.ToPath;
+    finally
+      Outline.Free;
+    end;
   finally
-    Outline.Free;
+    Budget.Free;
   end;
 end;
 
 class function TCharStringPath.Type2Path(const CharString: TBytes; const GlobalSubrs, LocalSubrs: TArray<TBytes>;
                                          const Lookup: TFunc<string, TBytes>; const Log: TPdfLog): TPdfPath;
 begin
-  const Outline = TType2Pipeline.Outline(CharString, GlobalSubrs, LocalSubrs, Lookup, Log, 0);
+  const Budget = TCharStringBudget.Create;
   try
-    Result := Outline.ToPath;
+    const Outline = TType2Pipeline.Outline(CharString, GlobalSubrs, LocalSubrs, Lookup, Log, 0, Budget);
+    try
+      Result := Outline.ToPath;
+    finally
+      Outline.Free;
+    end;
   finally
-    Outline.Free;
+    Budget.Free;
   end;
 end;
 

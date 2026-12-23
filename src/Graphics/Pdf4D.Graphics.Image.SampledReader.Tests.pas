@@ -36,6 +36,9 @@ type
     function NewStream(const Width, Height, Bits: Integer; const ColorSpace: string; const Data: TBytes): TCosStream;
     procedure SetNumbers(const Stream: TCosStream; const Key: string; const Values: array of Integer);
     function NewImage(const Stream: TCosStream): TPDImageXObject;
+    // A gray image of one row of 64 pixels, pixel x of the value 4 * x
+    function NewWideGrayStream: TCosStream;
+    function FilledBytes(const Count: Integer; const Value: Byte): TBytes;
     function GetImage(const Image: TPDImage; const MaxImagePixels: Int64 = 1000000): TPdfBitmap;
     function HasLogLine(const Fragment: string): Boolean;
     procedure AssertPixel(const Bitmap: TPdfBitmap; const X, Y: Integer; const R, G, B, A: Byte);
@@ -64,6 +67,16 @@ type
 
     [Test]
     procedure TestSMaskLargerThanTheImageScalesTheImage;
+
+    // An image and a mask that each fit the limit, of sizes whose larger width times larger height does not
+    [Test]
+    procedure TestImageWithSMaskOfAnotherShapeIsSubsampledToTheLimit;
+
+    [Test]
+    procedure TestImageWithStencilMaskOfAnotherShapeIsSubsampledToTheLimit;
+
+    [Test]
+    procedure TestImageWithLargerSMaskAtTheLimitIsNotSubsampled;
 
     [Test]
     procedure TestStencilMaskOfTheImageIsInverted;
@@ -153,6 +166,9 @@ const
   ImagesFolder = 'images';
   MinimumComparedImages = 25;
   ChannelTolerance = 1;
+  WideImageWidth = 64;
+  // Four times the pixels of an image of WideImageWidth x 1
+  SmallPixelLimit = 256;
 
 { TSampledImageReaderTests }
 
@@ -413,6 +429,70 @@ begin
   AssertPixel(Bitmap, 3, 1, 0, 255, 0, 255);
   AssertPixel(Bitmap, 0, 2, 0, 0, 255, 255);
   AssertPixel(Bitmap, 3, 3, 255, 255, 0, 255);
+end;
+
+function TSampledImageReaderTests.NewWideGrayStream: TCosStream;
+begin
+  var Data: TBytes;
+  SetLength(Data, WideImageWidth);
+  for var Index := 0 to WideImageWidth - 1 do
+  begin
+    Data[Index] := Byte(4 * Index);
+  end;
+
+  Result := NewStream(WideImageWidth, 1, 8, 'DeviceGray', Data);
+end;
+
+function TSampledImageReaderTests.FilledBytes(const Count: Integer; const Value: Byte): TBytes;
+begin
+  SetLength(Result, Count);
+  FillChar(Result[0], Count, Value);
+end;
+
+// The image of 64 x 1 and the mask of 1 x 64 hold 64 pixels each; together they make a bitmap of 64 x 64. Under a limit of 256 pixels
+// both are read at every fourth pixel, which gives 16 x 16.
+procedure TSampledImageReaderTests.TestImageWithSMaskOfAnotherShapeIsSubsampledToTheLimit;
+begin
+  const Stream = NewWideGrayStream;
+  Stream.SetItem(TCosNames.SMask, NewStream(1, WideImageWidth, 8, 'DeviceGray', FilledBytes(WideImageWidth, 255)));
+  FOwned.Extract(Stream.GetItem(TCosNames.SMask));
+  const Bitmap = GetImage(NewImage(Stream), SmallPixelLimit);
+
+  Assert.AreEqual(16, Bitmap.Width);
+  Assert.AreEqual(16, Bitmap.Height);
+  AssertPixel(Bitmap, 0, 0, 0, 0, 0, 255);
+  AssertPixel(Bitmap, 3, 5, 48, 48, 48, 255);
+  AssertPixel(Bitmap, 15, 15, 240, 240, 240, 255);
+  Assert.IsTrue(HasLogLine('subsampled by 4'), 'The subsampling should be logged');
+end;
+
+procedure TSampledImageReaderTests.TestImageWithStencilMaskOfAnotherShapeIsSubsampledToTheLimit;
+begin
+  const Stream = NewWideGrayStream;
+  // One bit per row, none set: the mask hides nothing
+  const Mask = NewStream(1, WideImageWidth, 1, '', FilledBytes(WideImageWidth, 0));
+  Mask.SetItem(TCosNames.ImageMask, TCosBoolean.Create(True));
+  Stream.SetItem(TCosNames.Mask, Mask);
+  FOwned.Extract(Mask);
+  const Bitmap = GetImage(NewImage(Stream), SmallPixelLimit);
+
+  Assert.IsTrue(Int64(Bitmap.Width) * Bitmap.Height <= SmallPixelLimit, 'The bitmap must fit the limit');
+  AssertPixel(Bitmap, 3, 5, 48, 48, 48, 255);
+end;
+
+// The bitmap of the image of 2 x 2 with its mask of 4 x 4 has 16 pixels: at a limit of 16 it is made as it is
+procedure TSampledImageReaderTests.TestImageWithLargerSMaskAtTheLimitIsNotSubsampled;
+begin
+  const Stream = NewStream(2, 2, 8, 'DeviceRGB', [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]);
+  Stream.SetItem(TCosNames.SMask, NewStream(4, 4, 8, 'DeviceGray', FilledBytes(16, 255)));
+  FOwned.Extract(Stream.GetItem(TCosNames.SMask));
+  const Bitmap = GetImage(NewImage(Stream), 16);
+
+  Assert.AreEqual(4, Bitmap.Width);
+  Assert.AreEqual(4, Bitmap.Height);
+  AssertPixel(Bitmap, 1, 1, 255, 0, 0, 255);
+  AssertPixel(Bitmap, 3, 3, 255, 255, 0, 255);
+  Assert.IsFalse(HasLogLine('subsampled'), 'An image at the limit is not subsampled');
 end;
 
 // An explicit /Mask that is a stencil hides the pixels where its bit is 1

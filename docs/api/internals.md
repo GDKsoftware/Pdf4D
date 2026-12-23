@@ -104,7 +104,7 @@ The parsers that turn file bytes into COS objects: header, cross-reference table
 
 | Unit | Description |
 | --- | --- |
-| [Pdf4D.Parser.Base](../../src/Parser/Pdf4D.Parser.Base.pas) | Port of PDFBox `BaseParser`: `TBaseParser` turns bytes into direct COS objects. |
+| [Pdf4D.Parser.Base](../../src/Parser/Pdf4D.Parser.Base.pas) | Port of PDFBox `BaseParser`: `TBaseParser` turns bytes into direct COS objects. `TParsedBytesBudget` holds the bytes that the objects read from a file span against a limit. |
 | [Pdf4D.Parser.BruteForce](../../src/Parser/Pdf4D.Parser.BruteForce.pas) | Port of PDFBox `BruteForceParser`: the last resort that searches the file for objects, xref sections and trailers. |
 | [Pdf4D.Parser.ContentStream](../../src/Parser/Pdf4D.Parser.ContentStream.pas) | Port of PDFBox `PDFStreamParser`: `TPdfStreamParser` turns content stream bytes into operands and operators. |
 | [Pdf4D.Parser.Cos](../../src/Parser/Pdf4D.Parser.Cos.pas) | Port of PDFBox `COSParser`: `TCosParser` loads the objects of a document on demand as the object resolver. |
@@ -328,7 +328,7 @@ The native rasterizer: a port of tiny-skia v0.12.0 (paths, strokes, edges, scan 
 | [Pdf4D.Render.Native.ClipMask](../../src/Render/Native/Pdf4D.Render.Native.ClipMask.pas) | `TTsClipMask` applies a device's clip chain as Java2D does, keeping rectangles and masks per level of the chain. |
 | [Pdf4D.Render.Native.Color](../../src/Render/Native/Pdf4D.Render.Native.Color.pas) | Port of tiny-skia `color.rs` (linear colour space only): 8-bit and floating point RGBA colours, plain and premultiplied. |
 | [Pdf4D.Render.Native.Conversion](../../src/Render/Native/Pdf4D.Render.Native.Conversion.pas) | `TTsConversion` translates the Pdf4D device types into the types of the tiny-skia port, rejecting input it cannot draw. |
-| [Pdf4D.Render.Native.Dash](../../src/Render/Native/Pdf4D.Render.Native.Dash.pas) | Port of tiny-skia `dash.rs`: `TTsStrokeDash` and the dashing of paths. |
+| [Pdf4D.Render.Native.Dash](../../src/Render/Native/Pdf4D.Render.Native.Dash.pas) | Port of tiny-skia `dash.rs`: `TTsStrokeDash` and the dashing of paths, and `TTsDashMeasure`, the limit of the segments that measure a dashed path. |
 | [Pdf4D.Render.Native.Device](../../src/Render/Native/Pdf4D.Render.Native.Device.pas) | `TPdfNativeDevice`, a raster device on a `TPdfBitmap` drawn by the tiny-skia painter port, with clips and soft masks. |
 | [Pdf4D.Render.Native.Edge](../../src/Render/Native/Pdf4D.Render.Native.Edge.pas) | Port of tiny-skia `edge.rs`: the line, quadratic and cubic edges of scan conversion. |
 | [Pdf4D.Render.Native.EdgeBuilder](../../src/Render/Native/Pdf4D.Render.Native.EdgeBuilder.pas) | Port of tiny-skia `edge_builder.rs`: `TTsBasicEdgeBuilder` turns a path into a list of edges. |

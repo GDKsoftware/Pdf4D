@@ -185,6 +185,18 @@ type
     procedure TestHugeBfRangeIsBounded;
 
     [Test]
+    procedure TestBfRangeWithLongTargetCountsItsCharacters;
+
+    [Test]
+    procedure TestTextsThatFillTheLimitExactlyAreKept;
+
+    [Test]
+    procedure TestTextThatDoesNotFitMakesTheCMapFull;
+
+    [Test]
+    procedure TestUseCMapCountsTheCharactersOfItsTexts;
+
+    [Test]
     procedure TestHugeBfRangeBelowSignedLimitIsBounded;
 
     [Test]
@@ -1090,6 +1102,83 @@ begin
     Assert.IsTrue(HasWarning('bfrange'), 'The range is reported');
   finally
     Reversed.Free;
+  end;
+end;
+
+// The target of 100 characters is given to every code of the range, and each of them counts for 100
+procedure TCMapParserTests.TestBfRangeWithLongTargetCountsItsCharacters;
+begin
+  const TargetCharacters = 100;
+  const Target = string.Create('0', TargetCharacters * 4 - 2) + '41';
+  TCMap.MappingLimit := 1000;
+  try
+    const Watch = TStopwatch.StartNew;
+    const CMap = ParseText(Format('1 beginbfrange <00000000> <00400000> <%s> endbfrange', [Target]));
+    try
+      Assert.IsTrue(Watch.ElapsedMilliseconds < 2000, 'Parsing took too long');
+      Assert.AreEqual(1000, CMap.MappingCount);
+      Assert.AreEqual(TargetCharacters, Length(UnicodeOf(CMap, Bytes([0, 0, 0, 9]))), 'The tenth code fills the limit');
+      Assert.AreEqual('<none>', UnicodeOf(CMap, Bytes([0, 0, 0, 10])), 'The eleventh code is over the limit');
+      Assert.IsTrue(HasWarning('limit'), 'The limit is reported');
+    finally
+      CMap.Free;
+    end;
+  finally
+    TCMap.MappingLimit := 0;
+  end;
+end;
+
+procedure TCMapParserTests.TestTextsThatFillTheLimitExactlyAreKept;
+begin
+  TCMap.MappingLimit := 1000;
+  try
+    // 500 codes with a text of two characters
+    const CMap = ParseText('1 beginbfrange <0000> <01F3> <00410042> endbfrange');
+    try
+      Assert.AreEqual(1000, CMap.MappingCount);
+      Assert.AreEqual(2, Length(UnicodeOf(CMap, Bytes([0, 0]))));
+      Assert.AreEqual(2, Length(UnicodeOf(CMap, Bytes([1, $F3]))), 'The last code of the range is kept');
+    finally
+      CMap.Free;
+    end;
+  finally
+    TCMap.MappingLimit := 0;
+  end;
+end;
+
+procedure TCMapParserTests.TestTextThatDoesNotFitMakesTheCMapFull;
+begin
+  TCMap.MappingLimit := 4;
+  try
+    const CMap = ParseText('3 beginbfchar <01> <00410042> <02> <004300440045> <03> <0046> endbfchar');
+    try
+      Assert.AreEqual('AB', UnicodeOf(CMap, Bytes([1])));
+      Assert.AreEqual('<none>', UnicodeOf(CMap, Bytes([2])), 'Three characters do not fit in the two that are left');
+      Assert.AreEqual('<none>', UnicodeOf(CMap, Bytes([3])), 'The CMap takes nothing after a text that did not fit');
+      Assert.AreEqual(2, CMap.MappingCount);
+      Assert.IsTrue(CMap.IsFull);
+    finally
+      CMap.Free;
+    end;
+  finally
+    TCMap.MappingLimit := 0;
+  end;
+end;
+
+procedure TCMapParserTests.TestUseCMapCountsTheCharactersOfItsTexts;
+begin
+  const Other = ParseText('2 beginbfchar <01> <00410042> <02> <0043> endbfchar');
+  try
+    const CMap = TCMap.Create;
+    try
+      CMap.UseCMap(Other);
+
+      Assert.AreEqual(3, CMap.MappingCount);
+    finally
+      CMap.Free;
+    end;
+  finally
+    Other.Free;
   end;
 end;
 

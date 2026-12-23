@@ -18,7 +18,6 @@ type
 
     procedure LogFailure(const What: string; const Failure: Exception);
     function TryReadSignDate(out Value: TDateTime; out OffsetMinutes: Integer): Boolean;
-    function FileLength: Int64;
 
   public
     // The signature belongs to its field, which the handle keeps alive
@@ -207,19 +206,14 @@ begin
   end;
 end;
 
-function TPdfSignature.FileLength: Int64;
-begin
-  Result := FHandle.Document.CosDocument.Source.Length;
-end;
-
 function TPdfSignature.CoversWholeDocument: Boolean;
 begin
   try
-    Result := FSignature.CoversFile(FileLength);
+    Result := FSignature.CoversFile(FHandle.Document.CosDocument.Source);
   except
     on Failure: EPdfException do
     begin
-      LogFailure('the byte range', Failure);
+      LogFailure('the byte range or the contents', Failure);
       Result := False;
     end;
   end;

@@ -46,6 +46,9 @@ type
     // The words of cell n are FCellWords[FCellStart[n] .. FCellStart[n + 1] - 1]
     FCellStart: TArray<Integer>;
     FCellWords: TArray<Integer>;
+    // The words that CollectIn added since the last ForgetCollected
+    FIsCollected: TArray<Boolean>;
+    FWordTests: Int64;
 
     function CellOf(const Point: TPointF): Integer;
     function ColumnOf(const X: Double): Integer;
@@ -56,8 +59,14 @@ type
   public
     constructor Create(const WordBoxes: TArray<TRectF>);
 
-    // Adds the index of every word whose centre lies in the quad to Hits; the order is not defined
+    // Adds the index of every word whose centre lies in the quad to Hits, unless a call since the last ForgetCollected added it
+    // already; the order is not defined
     procedure CollectIn(const Quad: TPdfCornerQuad; const Hits: TList<Integer>);
+    // Makes the words of Hits, which CollectIn filled, new again for the next calls of CollectIn
+    procedure ForgetCollected(const Hits: TList<Integer>);
+
+    // The words that all calls of CollectIn looked at, which is the work that the quads cost
+    property WordTests: Int64 read FWordTests;
   end;
 
   // The links of a page in page coordinates, with the words that they cover
@@ -68,13 +77,31 @@ type
     class function BoxOf(const Quads: TArray<TPdfCornerQuad>): TRectF; static;
     class function CoveredWordsOf(const Quads: TArray<TPdfCornerQuad>; const Grid: TPdfWordGrid): TArray<Integer>; static;
     class procedure LogLimit(const Page: IPdfPage; const Log: TPdfLog); static;
+    class procedure LogWordTestLimit(const Page: IPdfPage; const Log: TPdfLog); static;
+
+{$IFDEF PDF4D_TESTS}
+    class var FWordTestLimitOverride: Int64;
+{$ENDIF}
+
+    class function GetWordTestLimit: Int64; static;
+    class function IsOverWordTestLimit(const Grid: TPdfWordGrid): Boolean; static;
 
   public
     // The word index is the position in the depth-first order of Blocks, Lines, Segments and Words. A word belongs to a link when the
     // centre of its box lies in one of the quads of the link. A page lists at most MaxLinksPerPage links; for more annotations than that
-    // the log gets one line. The log may be nil.
+    // the log gets one line. The quads of a page look at no more than WordTestLimit words together: the link that goes over it and the
+    // links after it are listed without words, with one line in the log. The log may be nil.
     class function Build(const Page: IPdfPage; const Space: TPdfPageSpace; const Blocks: TArray<TPdfContentBlock>;
                          const Log: TPdfLog): TArray<TPdfContentLink>; static;
+
+{$IFDEF PDF4D_TESTS}
+    // The most words that the quads of the links of one page look at. Writable only when PDF4D_TESTS is defined (tests): set it to 0 to
+    // restore the default MaxWordTestsPerPage. It is not thread-safe to change while a page is being read.
+    class property WordTestLimit: Int64 read GetWordTestLimit write FWordTestLimitOverride;
+{$ELSE}
+    // The most words that the quads of the links of one page look at: MaxWordTestsPerPage
+    class property WordTestLimit: Int64 read GetWordTestLimit;
+{$ENDIF}
   end;
 
   // A widget of a field before it is placed in the space of its page
@@ -131,6 +158,9 @@ uses
 const
   // The core reads this many annotations of a page and leaves the others out
   MaxLinksPerPage = DefaultMaxAnnotations;
+  // The words that the quads of the links of one page may look at together. A link looks at the words in the grid cells under each of
+  // its quads, so a page of ordinary links stays far below it.
+  MaxWordTestsPerPage: Int64 = 100000000;
   CornerCount = 4;
 
 { TPdfCornerQuad }
@@ -218,6 +248,7 @@ begin
     FCentres[Index] := TPointF.Create((Box.Left + Box.Right) / 2, (Box.Top + Box.Bottom) / 2);
   end;
 
+  SetLength(FIsCollected, Length(FCentres));
   FSide := EnsureRange(Trunc(Sqrt(Length(FCentres))), 1, MaxCellsPerSide);
   FindExtent;
   FillCells;
@@ -322,15 +353,26 @@ begin
     for var Column := FirstColumn to LastColumn do
     begin
       const Cell = Row * FSide + Column;
+      Inc(FWordTests, FCellStart[Cell + 1] - FCellStart[Cell]);
       for var Position := FCellStart[Cell] to FCellStart[Cell + 1] - 1 do
       begin
         const Word = FCellWords[Position];
-        if Quad.Contains(FCentres[Word]) then
+        // A word is added once, however many quads cover it: Hits never holds more than the words of the page
+        if (not FIsCollected[Word]) and Quad.Contains(FCentres[Word]) then
         begin
+          FIsCollected[Word] := True;
           Hits.Add(Word);
         end;
       end;
     end;
+  end;
+end;
+
+procedure TPdfWordGrid.ForgetCollected(const Hits: TList<Integer>);
+begin
+  for var Word in Hits do
+  begin
+    FIsCollected[Word] := False;
   end;
 end;
 
@@ -383,29 +425,46 @@ begin
   end;
 end;
 
-// The words under the quads in the order of the word index, every word once
+class function TPdfContentLinks.GetWordTestLimit: Int64;
+begin
+{$IFDEF PDF4D_TESTS}
+  if FWordTestLimitOverride > 0 then
+  begin
+    Result := FWordTestLimitOverride;
+    Exit;
+  end;
+
+{$ENDIF}
+  Result := MaxWordTestsPerPage;
+end;
+
+class function TPdfContentLinks.IsOverWordTestLimit(const Grid: TPdfWordGrid): Boolean;
+begin
+  Result := (Grid.WordTests > WordTestLimit);
+end;
+
+// The words under the quads in the order of the word index, every word once. No words once the quads of the page have looked at
+// WordTestLimit words.
 class function TPdfContentLinks.CoveredWordsOf(const Quads: TArray<TPdfCornerQuad>; const Grid: TPdfWordGrid): TArray<Integer>;
 begin
   const Hits = TList<Integer>.Create;
   try
     for var Quad in Quads do
     begin
+      if IsOverWordTestLimit(Grid) then
+      begin
+        Break;
+      end;
       Grid.CollectIn(Quad, Hits);
     end;
-    Hits.Sort;
+    Grid.ForgetCollected(Hits);
 
-    SetLength(Result, Hits.Count);
-    var Count := 0;
-    for var Index := 0 to Hits.Count - 1 do
+    if IsOverWordTestLimit(Grid) then
     begin
-      const IsNew = ((Index = 0) or (Hits[Index] <> Hits[Index - 1]));
-      if IsNew then
-      begin
-        Result[Count] := Hits[Index];
-        Inc(Count);
-      end;
+      Exit(nil);
     end;
-    SetLength(Result, Count);
+    Hits.Sort;
+    Result := Hits.ToArray;
   finally
     Hits.Free;
   end;
@@ -418,6 +477,14 @@ begin
   if IsOverLimit then
   begin
     Log.Warning('The page has more than %d annotations: the links among the others are not listed', [MaxLinksPerPage]);
+  end;
+end;
+
+class procedure TPdfContentLinks.LogWordTestLimit(const Page: IPdfPage; const Log: TPdfLog);
+begin
+  if Assigned(Log) then
+  begin
+    Log.Warning('The links of page %d cover too many words: the words of the other links are not listed', [Page.Index + 1]);
   end;
 end;
 
@@ -447,6 +514,11 @@ begin
       end;
     end;
     SetLength(Result, Count);
+
+    if IsOverWordTestLimit(Grid) then
+    begin
+      LogWordTestLimit(Page, Log);
+    end;
   finally
     Grid.Free;
   end;

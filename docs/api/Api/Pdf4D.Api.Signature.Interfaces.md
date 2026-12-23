@@ -138,6 +138,6 @@ Returns the bytes of `/Contents` as the file holds them, usually a DER-encoded P
 function CoversWholeDocument: Boolean;
 ```
 
-[Pdf4D.Api.Signature.Interfaces.pas:42](../../../src/Api/Pdf4D.Api.Signature.Interfaces.pas#L42)
+[Pdf4D.Api.Signature.Interfaces.pas:45](../../../src/Api/Pdf4D.Api.Signature.Interfaces.pas#L45)
 
-True when `ByteRange` is made of pairs, starts at offset 0, never goes back and ends at the end of the file, so the signature covers the file as it is. False after a later incremental update and for a missing or malformed `ByteRange`.
+True when the signed bytes are the whole file except the signature value itself: `ByteRange` has exactly two ranges, the first starts at offset 0, the second ends at the end of the file, and the gap between them is one hexadecimal string and nothing else (a `<`, hexadecimal digits and white space, a `>`) whose bytes are the bytes of `Contents`. False after a later incremental update, for a missing or malformed `ByteRange`, for more than two ranges, for a gap that holds anything else and for a `/Contents` that is written as a literal string. The string in the gap is compared with `Contents` by its bytes. The signature itself is not verified: True says which bytes a verifier has to hash, not that the hash is right.

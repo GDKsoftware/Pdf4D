@@ -171,6 +171,27 @@ type
 
     [Test]
     procedure TestMalformedInputNeverHangs;
+
+    [Test]
+    [TestCase('Number and generation', '12 0 obj,True')]
+    [TestCase('Highest numbers', '9999999999 65535,True')]
+    [TestCase('Leading zeros', '0000000000000000007 00000,True')]
+    [TestCase('Two spaces', '12  0,True')]
+    [TestCase('Object number too high', '10000000000 0,False')]
+    [TestCase('Generation too high', '12 65536,False')]
+    [TestCase('Twenty digits', '00000000000000000007 0,False')]
+    [TestCase('Many digits', '99999999999999999999999999999999999999 0,False')]
+    [TestCase('No number', 'obj,False')]
+    [TestCase('No generation', '12 obj,False')]
+    [TestCase('Negative', '-1 0,False')]
+    [TestCase('Empty', ',False')]
+    procedure TryReadObjectNumbers_Various_AgreesWithTheRaisingReaders(const Text: string; const Expected: Boolean);
+
+    [Test]
+    procedure ParsedBytesBudget_UsedOverTheLimit_GuardRaises;
+
+    [Test]
+    procedure ParsedBytesBudget_UsedAtTheLimit_GuardDoesNotRaise;
   end;
 
 implementation
@@ -1035,6 +1056,65 @@ begin
     end;
   end;
   Assert.Pass;
+end;
+
+procedure TBaseParserTests.TryReadObjectNumbers_Various_AgreesWithTheRaisingReaders(const Text: string; const Expected: Boolean);
+begin
+  Start(Text);
+  var IsAcceptedByRaisingReaders := True;
+  try
+    FParser.ReadObjectNumber;
+    FParser.ReadGenerationNumber;
+  except
+    on EPdfParseException do
+    begin
+      IsAcceptedByRaisingReaders := False;
+    end;
+  end;
+  FParser.Source.Seek(0);
+
+  const Actual = FParser.TryReadObjectNumbers;
+
+  Assert.AreEqual(Expected, Actual);
+  Assert.AreEqual(IsAcceptedByRaisingReaders, Actual, 'the same answer as ReadObjectNumber and ReadGenerationNumber');
+end;
+
+procedure TBaseParserTests.ParsedBytesBudget_UsedOverTheLimit_GuardRaises;
+begin
+  const Budget = TParsedBytesBudget.Create(100);
+  try
+    Budget.Add(60);
+    Budget.Add(-5);
+    Budget.Add(41);
+
+    Assert.AreEqual<Int64>(101, Budget.Used);
+    Assert.WillRaise(
+      procedure
+      begin
+        Budget.Guard;
+      end,
+      EPdfLimitExceededException);
+  finally
+    Budget.Free;
+  end;
+end;
+
+procedure TBaseParserTests.ParsedBytesBudget_UsedAtTheLimit_GuardDoesNotRaise;
+begin
+  const Budget = TParsedBytesBudget.Create(100);
+  try
+    Budget.Add(100);
+    Budget.Add(High(Int64));
+
+    Assert.AreEqual<Int64>(100, Budget.Used, 'a count that would overflow is not added');
+    Assert.WillNotRaise(
+      procedure
+      begin
+        Budget.Guard;
+      end);
+  finally
+    Budget.Free;
+  end;
 end;
 
 end.

@@ -58,6 +58,9 @@ type
     procedure TestLimitsWithoutVerbsAreRefused;
 
     [Test]
+    procedure TestLimitsWithoutMeasureSegmentsAreRefused;
+
+    [Test]
     procedure TestPathVerbLimitRaisesBeforeDrawing;
 
     [Test]
@@ -230,6 +233,29 @@ begin
     end;
   end;
   Assert.IsTrue(Raised, 'a width of 0');
+end;
+
+procedure TPdfNativeBackendTests.TestLimitsWithoutMeasureSegmentsAreRefused;
+begin
+  var Limits := TPdfNativeLimits.Default;
+  for var MaxMeasureSegments in [0, -1, Low(Integer)] do
+  begin
+    Limits.MaxMeasureSegments := MaxMeasureSegments;
+    var Raised := False;
+    try
+      TPdfNativeBackend.Create(Limits).Name;
+    except
+      on EArgumentOutOfRangeException do
+      begin
+        Raised := True;
+      end;
+    end;
+    Assert.IsTrue(Raised, Format('MaxMeasureSegments %d', [MaxMeasureSegments]));
+  end;
+
+  Limits.MaxMeasureSegments := 1;
+  const Backend: IPdfRenderBackend = TPdfNativeBackend.Create(Limits);
+  Assert.AreEqual('Native', Backend.Name);
 end;
 
 procedure TPdfNativeBackendTests.TestPathVerbLimitRaisesBeforeDrawing;

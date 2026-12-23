@@ -52,6 +52,9 @@ type
     FPageIndex: Integer;
     FOptions: TPdfLayoutOptions;
     FWords: TList<TWordSpan>;
+    // The quads on this page of a word that lies inside one ActualText sequence, by the number of the sequence. Every such
+    // word takes the glyphs of the whole sequence, so they are located once.
+    FSequenceQuads: TDictionary<Integer, TArray<TPdfQuad>>;
 
     constructor Create(const Positioned: TPdfPositionedText; const PageIndex: Integer; const Options: TPdfLayoutOptions);
 
@@ -59,6 +62,8 @@ type
 
     procedure CollectWords;
     procedure AddWord(const First, Last: Integer);
+    function QuadsOfWord(const First, Last: Integer): TArray<TPdfQuad>;
+    function LocateQuadsOnPage(const First, Last: Integer): TArray<TPdfQuad>;
     function BuildWords: TArray<TPdfLayoutItem>;
     function BuildSegments: TArray<TPdfLayoutItem>;
     function BuildLines: TArray<TPdfLayoutItem>;
@@ -123,10 +128,12 @@ begin
   FPageIndex := PageIndex;
   FOptions := Options;
   FWords := TList<TWordSpan>.Create;
+  FSequenceQuads := TDictionary<Integer, TArray<TPdfQuad>>.Create;
 end;
 
 destructor TPdfTextLayoutBuilder.Destroy;
 begin
+  FSequenceQuads.Free;
   FWords.Free;
   inherited Destroy;
 end;
@@ -174,23 +181,56 @@ end;
 
 procedure TPdfTextLayoutBuilder.AddWord(const First, Last: Integer);
 begin
-  const Runs = FPositioned.Locate(First + 1, Last - First + 1);
-  for var Run in Runs do
+  for var Quad in QuadsOfWord(First, Last) do
   begin
-    if (Run.PageIndex = FPageIndex) and (Length(Run.Quads) > 0) then
+    var Span: TWordSpan;
+    Span.First := First;
+    Span.Last := Last;
+    Span.LineIndex := FPositioned.Glyphs[FPositioned.GlyphOfChar(First)].LineIndex;
+    Span.WidthOfSpace := FPositioned.Glyphs[FPositioned.GlyphOfChar(Last)].WidthOfSpace;
+    Span.Quad := Quad;
+    FWords.Add(Span);
+  end;
+end;
+
+function TPdfTextLayoutBuilder.QuadsOfWord(const First, Last: Integer): TArray<TPdfQuad>;
+begin
+  var ActualTextSpan: Integer;
+  const IsInsideSequence = FPositioned.TryGetActualTextSpanOfRange(First + 1, Last - First + 1, ActualTextSpan);
+  if IsInsideSequence and FSequenceQuads.TryGetValue(ActualTextSpan, Result) then
+  begin
+    Exit;
+  end;
+
+  Result := LocateQuadsOnPage(First, Last);
+  if IsInsideSequence then
+  begin
+    FSequenceQuads.Add(ActualTextSpan, Result);
+  end;
+end;
+
+// One quad for every run of the word on this page: the union of the quads of the run
+function TPdfTextLayoutBuilder.LocateQuadsOnPage(const First, Last: Integer): TArray<TPdfQuad>;
+begin
+  const Quads = TList<TPdfQuad>.Create;
+  try
+    const Runs = FPositioned.Locate(First + 1, Last - First + 1);
+    for var Run in Runs do
     begin
-      var Span: TWordSpan;
-      Span.First := First;
-      Span.Last := Last;
-      Span.LineIndex := FPositioned.Glyphs[FPositioned.GlyphOfChar(First)].LineIndex;
-      Span.WidthOfSpace := FPositioned.Glyphs[FPositioned.GlyphOfChar(Last)].WidthOfSpace;
-      Span.Quad := Run.Quads[0];
-      for var Index := 1 to High(Run.Quads) do
+      if (Run.PageIndex = FPageIndex) and (Length(Run.Quads) > 0) then
       begin
-        Span.Quad := Span.Quad.Extend(Run.Quads[Index]);
+        var Quad := Run.Quads[0];
+        for var Index := 1 to High(Run.Quads) do
+        begin
+          Quad := Quad.Extend(Run.Quads[Index]);
+        end;
+        Quads.Add(Quad);
       end;
-      FWords.Add(Span);
     end;
+
+    Result := Quads.ToArray;
+  finally
+    Quads.Free;
   end;
 end;
 

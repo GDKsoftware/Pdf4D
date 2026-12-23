@@ -42,6 +42,16 @@ MaxEdgeWork: Int64;
 
 The work that the scan converter may spend on the edges of one path; a row of an anti-aliased walk is a quarter pixel row. An upper bound is taken before the walk, and a path over it raises `EPdfLimitExceededException` before it changes a pixel; a clip path over it raises at the draw that builds the clip. Default 800,000,000.
 
+#### TPdfNativeLimits.MaxMeasureSegments
+
+```delphi
+MaxMeasureSegments: Integer;
+```
+
+[Pdf4D.Render.Native.Limits.pas:22](../../../../src/Render/Native/Pdf4D.Render.Native.Limits.pas#L22)
+
+The largest number of segments that the lines and curves of one dashed stroke are split into to measure their length: one for a line, and for a curve as many as its curvature needs at the resolution of the device. A stroke above it raises `EPdfLimitExceededException` before it changes a pixel. Default 1,048,576 on every platform, which a dashed path of a million lines stays under; a segment takes 16 bytes while the path is dashed.
+
 ### Methods
 
 #### TPdfNativeLimits.Default
@@ -50,6 +60,6 @@ The work that the scan converter may spend on the edges of one path; a row of an
 class function Default: TPdfNativeLimits; static;
 ```
 
-[Pdf4D.Render.Native.Limits.pas:20](../../../../src/Render/Native/Pdf4D.Render.Native.Limits.pas#L20)
+[Pdf4D.Render.Native.Limits.pas:24](../../../../src/Render/Native/Pdf4D.Render.Native.Limits.pas#L24)
 
-Returns the default limits: `MaxPathVerbs` 4,194,304 (1,048,576 on Win32) and `MaxEdgeWork` 800,000,000.
+Returns the default limits: `MaxPathVerbs` 4,194,304 (1,048,576 on Win32), `MaxEdgeWork` 800,000,000 and `MaxMeasureSegments` 1,048,576.

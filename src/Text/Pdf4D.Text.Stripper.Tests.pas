@@ -33,6 +33,8 @@ type
     procedure UseOracleSeparators;
     // A page with a letter at each of Count scattered positions, from a fixed random sequence
     class function ScatteredContent(const Count, Seed, YSpan: Integer): string; static;
+    // An A with Count circumflexes of a font that gives them no width, all shown inside the A
+    function ExtractStackedCircumflexes(const Count: Integer): string;
 
   public
     [Setup]
@@ -118,6 +120,12 @@ type
 
     [Test]
     procedure TestManyScatteredGlyphsFinishInTime;
+
+    [Test]
+    procedure TestDiacriticsStackedOnOneCharacterFollowIt;
+
+    [Test]
+    procedure TestManyDiacriticsStackedOnOneCharacterFinishInTime;
   end;
 
 implementation
@@ -136,6 +144,10 @@ const
   ScatteredSeed = 94;
   ScatteredYSpan = 20;
   HostileYSpan = 700;
+  StackedDiacriticCount = 200000;
+  MaxSecondsForStackedDiacritics = 5;
+  CombiningCircumflex = #$0302;
+  CircumflexWithoutWidthF2 = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 94 /LastChar 94 /Widths [0] >>';
   ShowOneGlyph = 'BT /F1 12 Tf 1 0 0 1 100 700 Tm (A) Tj ET';
   // Lines with one left edge, the second and third shifted to the right by the indent of 30
   FirstLine = '1 0 0 1 100 700 Tm (First) Tj';
@@ -447,6 +459,30 @@ begin
 
   Assert.IsTrue(Text.Length > HostileGlyphCount div 2, 'The text of the page is written');
   Assert.IsTrue(Watch.Elapsed.TotalSeconds < MaxSecondsForHostileInput, Format('Took %.1f seconds', [Watch.Elapsed.TotalSeconds]));
+end;
+
+function TStripperTextTests.ExtractStackedCircumflexes(const Count: Integer): string;
+begin
+  const Fonts = TTextTestDocuments.HelveticaF1 + TTextTestDocuments.Separator + CircumflexWithoutWidthF2;
+  const Content = Format('BT /F1 12 Tf 100 700 Td (A) Tj 4 0 Td /F2 12 Tf (%s) Tj ET', [StringOfChar('^', Count)]);
+
+  Result := Extract(TTextTestDocuments.NewBuilder(Fonts, Content));
+end;
+
+procedure TStripperTextTests.TestDiacriticsStackedOnOneCharacterFollowIt;
+begin
+  Assert.AreEqual('A' + StringOfChar(CombiningCircumflex, 3) + #10, ExtractStackedCircumflexes(3));
+end;
+
+procedure TStripperTextTests.TestManyDiacriticsStackedOnOneCharacterFinishInTime;
+begin
+  const Watch = TStopwatch.StartNew;
+
+  const Text = ExtractStackedCircumflexes(StackedDiacriticCount);
+
+  Assert.AreEqual<Integer>(StackedDiacriticCount + 2, Text.Length, 'The character, its diacritics and the page end are written');
+  // Work that grows with the merged text at every diacritic takes many times longer
+  Assert.IsTrue(Watch.Elapsed.TotalSeconds < MaxSecondsForStackedDiacritics, Format('Took %.1f seconds', [Watch.Elapsed.TotalSeconds]));
 end;
 
 end.
