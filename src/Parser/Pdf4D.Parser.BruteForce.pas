@@ -50,6 +50,7 @@ type
     FStreamReader: TStreamObjectReader;
     FPrepareDecryption: TDecryptionPreparer;
     FSecurityHandler: ISecurityHandler;
+    FParsedBytes: TParsedBytesBudget;
     FObjectOffsets: TDictionary<TCosObjectKey, Int64>;
     FSearchTriggered: Boolean;
     FLimitLogged: Boolean;
@@ -97,12 +98,14 @@ type
     procedure ParseObjectStreams(const ObjStreamOffsets: TDictionary<Int64, TCosObjectKey>; const Resolver: TXrefTrailerResolver);
     function CollectCompleteObjectStreams(const ObjStreamOffsets: TDictionary<Int64, TCosObjectKey>): TArray<Int64>;
     procedure AddCompressedObjects(const Resolver: TXrefTrailerResolver; const StreamOffset: Int64);
+    procedure ReadCompressedObjectNumbers(const Resolver: TXrefTrailerResolver; const StreamOffset: Int64);
     procedure RegisterCompressedObjects(const Resolver: TXrefTrailerResolver; const StreamOffset: Int64; const StreamObjectNumber: Int64; const ObjectNumbers: TDictionary<Int64, Integer>);
 
     procedure TransferXrefTable(const Resolver: TXrefTrailerResolver);
     procedure ClearTrailer(const Trailer: TCosDictionary);
     function BfSearchForTrailer(const Trailer: TCosDictionary): Boolean;
     function TryUseTrailerAtPosition(const Trailer: TCosDictionary): Boolean;
+    function IsDictionaryStartNext: Boolean;
     function TryTakeTrailerEntries(const TrailerDictionary, Trailer: TCosDictionary): Boolean;
     procedure TakeOptionalTrailerEntries(const TrailerDictionary, Trailer: TCosDictionary);
     function SearchForTrailerItems(const Trailer: TCosDictionary): Boolean;
@@ -130,6 +133,9 @@ type
     function RebuildTrailer(const Resolver: TXrefTrailerResolver): TCosDictionary;
 
     property SearchTriggered: Boolean read FSearchTriggered;
+    // Not owned, may be nil: the object streams that the search reads count for it, like the objects that the parser of
+    // the document reads
+    property ParsedBytes: TParsedBytesBudget read FParsedBytes write FParsedBytes;
   end;
 
 implementation
@@ -267,29 +273,14 @@ begin
   Source.Seek(OriginOffset);
 end;
 
-// True when what follows the EOF marker is not the start of an object or an xref table: garbage, or no more data
+// True when what follows the EOF marker is not the start of an object or an xref table: garbage, or no more data.
+// PDFBox finds that out with an exception; a file can hold a marker every few bytes, so nothing is raised here.
 function TBruteForceParser.IsGarbageAfterEofMarker: Boolean;
 begin
-  try
-    // Valid pdf content after the marker indicates a linearized or updated file, or one that is cut off somewhere
-    SkipSpaces;
-    if not IsString(XrefTableMarker) then
-    begin
-      ReadObjectNumber;
-      ReadGenerationNumber;
-    end;
-    Result := False;
-  except
-    on Failure: Exception do
-    begin
-      if not IsDataFailure(Failure) then
-      begin
-        raise;
-      end;
-      FDocument.Log.Debug('An exception occurred during brute force for last EOF - ignoring: %s', [Failure.Message]);
-      Result := True;
-    end;
-  end;
+  // Valid pdf content after the marker indicates a linearized or updated file, or one that is cut off somewhere
+  SkipSpaces;
+  const IsValidContent = (IsString(XrefTableMarker) or TryReadObjectNumbers);
+  Result := not IsValidContent;
 end;
 
 function TBruteForceParser.BfSearchForLastEOFMarker: Int64;
@@ -710,6 +701,22 @@ end;
 // The stream is at StreamOffset: its object numbers are added as objects in that object stream
 procedure TBruteForceParser.AddCompressedObjects(const Resolver: TXrefTrailerResolver; const StreamOffset: Int64);
 begin
+  if not Assigned(FParsedBytes) then
+  begin
+    ReadCompressedObjectNumbers(Resolver, StreamOffset);
+    Exit;
+  end;
+
+  FParsedBytes.Guard;
+  try
+    ReadCompressedObjectNumbers(Resolver, StreamOffset);
+  finally
+    FParsedBytes.Add(Source.GetPosition - StreamOffset);
+  end;
+end;
+
+procedure TBruteForceParser.ReadCompressedObjectNumbers(const Resolver: TXrefTrailerResolver; const StreamOffset: Int64);
+begin
   Source.Seek(StreamOffset);
   const StreamObjectNumber = ReadObjectNumber;
   const StreamGeneration = ReadGenerationNumber;
@@ -865,8 +872,12 @@ end;
 function TBruteForceParser.TryUseTrailerAtPosition(const Trailer: TCosDictionary): Boolean;
 begin
   Result := False;
+  if not IsDictionaryStartNext then
+  begin
+    Exit;
+  end;
+
   try
-    SkipSpaces;
     const TrailerDictionary = ParseCosDictionary(True);
     try
       Result := TryTakeTrailerEntries(TrailerDictionary, Trailer);
@@ -882,6 +893,19 @@ begin
       end;
       FDocument.Log.Debug('An exception occurred during brute force search for trailer - ignoring: %s', [Failure.Message]);
     end;
+  end;
+end;
+
+// True when "<<" follows the spaces, and the position is then at it. Otherwise the bytes that were looked at are read,
+// like the parser of a dictionary leaves them when it raises on them: a file can hold the word "trailer" every few bytes,
+// so the usual case of no dictionary raises nothing.
+function TBruteForceParser.IsDictionaryStartNext: Boolean;
+begin
+  SkipSpaces;
+  Result := ((Source.Read = Ord('<')) and (Source.Read = Ord('<')));
+  if Result then
+  begin
+    Source.Rewind(2);
   end;
 end;
 

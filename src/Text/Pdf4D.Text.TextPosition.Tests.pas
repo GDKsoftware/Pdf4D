@@ -21,6 +21,23 @@ type
     Sequence: Integer;
   end;
 
+  // A text with its widths that takes diacritics one by one, each time by going over all its characters and making the
+  // text and the widths anew. It is what the merged text of a position is compared with.
+  TPlainDiacriticMerge = record
+  private
+    function TryFindIndex(const DiacriticX, DiacriticWidth: Single; out Index: Integer): Boolean;
+    procedure Insert(const Index: Integer; const Combined: string);
+
+  public
+    X: Single;
+    Text: string;
+    Widths: TArray<Single>;
+
+    class function Create(const Text: string; const X, Width: Single): TPlainDiacriticMerge; static;
+
+    procedure Merge(const DiacriticX, DiacriticWidth: Single; const Combined: string);
+  end;
+
   [TestFixture]
   [Category('Core')]
   TTextPositionTests = class
@@ -29,6 +46,9 @@ type
 
     function NewPosition(const Unicode: string; const X, Y, Width: Single): TTextPosition;
     function NewMatrixPosition(const Unicode: string; const Matrix: TPdfMatrix): TTextPosition;
+    // The text that a merge puts behind the base character for this diacritic
+    function CombinedTextOf(const Diacritic: TTextPosition): string;
+    procedure AssertSameAsPlainMerge(const Expected: TPlainDiacriticMerge; const Actual: TTextPosition; const Step: Integer);
 
   public
     [Setup]
@@ -61,6 +81,27 @@ type
 
     [Test]
     procedure TestDiacriticTableCharacterUsesCombiningMark;
+
+    [Test]
+    [TestCase('OneCharacter', 'e,True')]
+    [TestCase('TwoCharacters', 'fi,True')]
+    [TestCase('FourCharacters', 'abcd,True')]
+    [TestCase('OneCharacterReadAtTheEnd', 'e,False')]
+    [TestCase('FourCharactersReadAtTheEnd', 'abcd,False')]
+    procedure TestManyDiacriticMergesGiveTheTextOfMergingOneByOne(const BaseText: string; const ReadAfterEveryMerge: Boolean);
+
+    [Test]
+    procedure TestManyDiacriticMergesKeepASurrogatePairTogether;
+
+    [Test]
+    [TestCase('InsideTheCharacter', '101,0,101,0')]
+    [TestCase('BehindTheCharacter', '110,3,110,3')]
+    [TestCase('PastTheEndOfTheCharacter', '103,6,103,6')]
+    [TestCase('InsideAndBehindInTurn', '101,0,110,3')]
+    procedure TestManyDiacriticMergesFinishInTime(const FirstX, FirstWidth, SecondX, SecondWidth: Single);
+
+    [Test]
+    procedure TestSetUnicodeReplacesMergedText;
 
     [Test]
     [TestCase('Acute', '180,True')]
@@ -105,6 +146,8 @@ type
 implementation
 
 uses
+  System.Character,
+  System.Diagnostics,
   Pdf4D.Text.IterativeMergeSort,
   Pdf4D.Text.TextPositionComparator;
 
@@ -113,6 +156,121 @@ const
   PageHeight = 792;
   Tolerance = 0.001;
   CharHeight = 10;
+  BaseX = 100;
+  BaseY = 700;
+  BaseWidth = 6;
+  ManyMerges = 100000;
+  MaxMillisecondsForManyMerges = 2000;
+  Circumflex = '^';
+  CombiningCircumflex = #$0302;
+  // The x and the width of a diacritic: left of the character, inside it, up to its end, past its end and behind it
+  DiacriticPlaces: array[0..6, 0..1] of Single = ((98, 3), (101, 0), (101, 3), (104, 2), (103, 6), (110, 3), (106, 0));
+  // An acute accent, a table character, a diaeresis, a modifier letter and a combining mark
+  DiacriticCharacters: array[0..4] of Char = (#$00B4, Circumflex, #$00A8, #$02B0, #$0301);
+
+{ TPlainDiacriticMerge }
+
+class function TPlainDiacriticMerge.Create(const Text: string; const X, Width: Single): TPlainDiacriticMerge;
+begin
+  Result.X := X;
+  Result.Text := Text;
+  Result.Widths := [Width];
+end;
+
+procedure TPlainDiacriticMerge.Merge(const DiacriticX, DiacriticWidth: Single; const Combined: string);
+begin
+  var Index: Integer;
+  if TryFindIndex(DiacriticX, DiacriticWidth, Index) then
+  begin
+    Insert(Index, Combined);
+  end;
+end;
+
+function TPlainDiacriticMerge.TryFindIndex(const DiacriticX, DiacriticWidth: Single; out Index: Integer): Boolean;
+begin
+  Index := 0;
+  Result := False;
+  const DiacriticXStart = DiacriticX;
+  const DiacriticXEnd = DiacriticXStart + DiacriticWidth;
+  var CurrentXStart := X;
+  const Count = Length(Text);
+
+  var Position := 0;
+  while (Position < Count) and (not Result) do
+  begin
+    if Position >= Length(Widths) then
+    begin
+      Break;
+    end;
+
+    const CurrentXEnd = CurrentXStart + Widths[Position];
+    if (DiacriticXStart < CurrentXStart) and (DiacriticXEnd <= CurrentXEnd) then
+    begin
+      Index := Position;
+      if Position > 0 then
+      begin
+        const OverlapWithCurrent = (DiacriticXEnd - CurrentXStart) / Widths[Position];
+        const OverlapWithPrevious = (CurrentXStart - DiacriticXStart) / Widths[Position - 1];
+        if not (OverlapWithCurrent >= OverlapWithPrevious) then
+        begin
+          Index := Position - 1;
+        end;
+      end;
+      Result := True;
+    end
+    else if DiacriticXStart < CurrentXStart then
+    begin
+      Index := Position;
+      Result := True;
+    end
+    else if DiacriticXEnd <= CurrentXEnd then
+    begin
+      Index := Position;
+      Result := True;
+    end
+    else if Position = Count - 1 then
+    begin
+      Index := Position;
+      Result := True;
+    end;
+
+    if not Result then
+    begin
+      CurrentXStart := CurrentXStart + Widths[Position];
+    end;
+    Inc(Position);
+  end;
+end;
+
+procedure TPlainDiacriticMerge.Insert(const Index: Integer; const Combined: string);
+begin
+  var Last := Index;
+  var Merged := Copy(Text, 1, Index);
+
+  var NewWidths: TArray<Single>;
+  SetLength(NewWidths, Length(Widths) + 1);
+  for var Position := 0 to Index - 1 do
+  begin
+    NewWidths[Position] := Widths[Position];
+  end;
+  NewWidths[Index] := Widths[Index];
+  NewWidths[Index + 1] := 0;
+  for var Position := Index + 1 to High(Widths) do
+  begin
+    NewWidths[Position + 1] := Widths[Position];
+  end;
+
+  Merged := Merged + Text[Index + 1];
+  if (Index < Length(Text) - 1) and Text[Index + 1].IsHighSurrogate and Text[Index + 2].IsLowSurrogate then
+  begin
+    Merged := Merged + Text[Index + 2];
+    Inc(Last);
+  end;
+  Merged := Merged + Combined + Copy(Text, Last + 2, MaxInt);
+
+  Text := Merged;
+  Widths := NewWidths;
+end;
 
 { TTextPositionTests }
 
@@ -213,6 +371,111 @@ begin
   Base.MergeDiacritic(Diacritic);
 
   Assert.AreEqual('o'#$0302, Base.Unicode);
+end;
+
+function TTextPositionTests.CombinedTextOf(const Diacritic: TTextPosition): string;
+begin
+  const Probe = NewPosition('x', Diacritic.X, BaseY, BaseWidth);
+  Probe.MergeDiacritic(Diacritic);
+
+  Result := Copy(Probe.Unicode, 2, MaxInt);
+end;
+
+procedure TTextPositionTests.AssertSameAsPlainMerge(const Expected: TPlainDiacriticMerge; const Actual: TTextPosition; const Step: Integer);
+begin
+  Assert.AreEqual(Expected.Text, Actual.Unicode, Format('the text after merge %d', [Step]));
+
+  const Widths = Actual.IndividualWidths;
+  Assert.AreEqual<Integer>(Length(Expected.Widths), Length(Widths), Format('the number of widths after merge %d', [Step]));
+  for var Index := 0 to High(Widths) do
+  begin
+    Assert.IsTrue(TJavaFloat.IsSame(Expected.Widths[Index], Widths[Index]), Format('width %d after merge %d', [Index, Step]));
+  end;
+end;
+
+procedure TTextPositionTests.TestManyDiacriticMergesGiveTheTextOfMergingOneByOne(const BaseText: string; const ReadAfterEveryMerge: Boolean);
+begin
+  const MergeCount = 400;
+  const Base = NewPosition(BaseText, BaseX, BaseY, BaseWidth);
+  var Expected := TPlainDiacriticMerge.Create(BaseText, BaseX, BaseWidth);
+
+  var Seed := 12345;
+  for var Step := 1 to MergeCount do
+  begin
+    Seed := (Seed * 75 + 74) mod 65537;
+    const Place = Seed mod Length(DiacriticPlaces);
+    const Character = DiacriticCharacters[(Seed div 7) mod Length(DiacriticCharacters)];
+    const Diacritic = NewPosition(Character, DiacriticPlaces[Place, 0], BaseY, DiacriticPlaces[Place, 1]);
+
+    Expected.Merge(DiacriticPlaces[Place, 0], DiacriticPlaces[Place, 1], CombinedTextOf(Diacritic));
+    Base.MergeDiacritic(Diacritic);
+
+    if ReadAfterEveryMerge then
+    begin
+      AssertSameAsPlainMerge(Expected, Base, Step);
+    end;
+  end;
+
+  AssertSameAsPlainMerge(Expected, Base, MergeCount);
+  Assert.IsTrue(Length(Base.Unicode) > MergeCount div 2, 'most of the diacritics were merged');
+end;
+
+procedure TTextPositionTests.TestManyDiacriticMergesKeepASurrogatePairTogether;
+begin
+  const MergeCount = 100;
+  const GrinningFace = #$D83D#$DE00;
+  const Base = NewPosition(GrinningFace, BaseX, BaseY, BaseWidth);
+  const Inside = NewPosition(Circumflex, BaseX + 1, BaseY, 0);
+  const Behind = NewPosition(#$00B4, BaseX + 10, BaseY, 3);
+  var Expected := TPlainDiacriticMerge.Create(GrinningFace, BaseX, BaseWidth);
+
+  for var Step := 1 to MergeCount do
+  begin
+    Expected.Merge(Inside.X, 0, CombiningCircumflex);
+    Base.MergeDiacritic(Inside);
+    Expected.Merge(Behind.X, 3, #$0301);
+    Base.MergeDiacritic(Behind);
+  end;
+
+  AssertSameAsPlainMerge(Expected, Base, MergeCount);
+  Assert.AreEqual(GrinningFace + CombiningCircumflex, Copy(Base.Unicode, 1, 3), 'the first diacritic follows the whole pair');
+end;
+
+procedure TTextPositionTests.TestManyDiacriticMergesFinishInTime(const FirstX, FirstWidth, SecondX, SecondWidth: Single);
+begin
+  const Base = NewPosition('e', BaseX, BaseY, BaseWidth);
+  const First = NewPosition(Circumflex, FirstX, BaseY, FirstWidth);
+  const Second = NewPosition(Circumflex, SecondX, BaseY, SecondWidth);
+
+  const Stopwatch = TStopwatch.StartNew;
+  for var Step := 1 to ManyMerges div 2 do
+  begin
+    Base.MergeDiacritic(First);
+    Base.MergeDiacritic(Second);
+  end;
+  const Text = Base.Unicode;
+  const WidthCount = Length(Base.IndividualWidths);
+  const Elapsed = Stopwatch.ElapsedMilliseconds;
+
+  Assert.AreEqual('e' + StringOfChar(CombiningCircumflex, ManyMerges), Text);
+  Assert.AreEqual<Integer>(ManyMerges + 1, WidthCount);
+  // Work that grows with the text at every merge takes many times longer; the bound leaves room for a slow machine
+  Assert.IsTrue(Elapsed < MaxMillisecondsForManyMerges, Format('%d merges took %d ms', [ManyMerges, Elapsed]));
+end;
+
+procedure TTextPositionTests.TestSetUnicodeReplacesMergedText;
+begin
+  const Base = NewPosition('e', BaseX, BaseY, BaseWidth);
+  const Diacritic = NewPosition(Circumflex, BaseX + 1, BaseY, 0);
+  for var Step := 1 to 40 do
+  begin
+    Base.MergeDiacritic(Diacritic);
+  end;
+
+  Base.SetUnicode('o');
+  Base.MergeDiacritic(Diacritic);
+
+  Assert.AreEqual('o' + CombiningCircumflex, Base.Unicode);
 end;
 
 procedure TTextPositionTests.TestIsDiacritic(const CodePoint: Integer; const Expected: Boolean);

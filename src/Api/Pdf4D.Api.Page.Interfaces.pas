@@ -18,7 +18,8 @@ type
   TPdfLink = record
     // The page that holds the link
     PageIndex: Integer;
-    // /QuadPoints when valid, else /Rect; PDF user space like the quads of the text layout
+    // /QuadPoints when valid, else /Rect; PDF user space like the quads of the text layout. Also /Rect for a link with more quads than one
+    // link may have, or than the links of one page may have together.
     Quads: TArray<TPdfQuad>;
     Kind: TPdfLinkKind;
     // Kind = GoTo only

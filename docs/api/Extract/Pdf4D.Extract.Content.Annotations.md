@@ -86,7 +86,7 @@ Internal. Puts the centres of the word boxes of a page in a grid of at most 256 
 constructor Create(const WordBoxes: TArray<TRectF>);
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:57](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L57)
+[Pdf4D.Extract.Content.Annotations.pas:60](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L60)
 
 Creates the grid from the boxes of the words of a page, in word index order. A centre that is not a finite number belongs to no cell and is never found.
 
@@ -98,13 +98,13 @@ Creates the grid from the boxes of the words of a page, in word index order. A c
 procedure CollectIn(const Quad: TPdfCornerQuad; const Hits: TList<Integer>);
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:60](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L60)
+[Pdf4D.Extract.Content.Annotations.pas:64](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L64)
 
 Adds the index of every word whose centre lies in `Quad` to `Hits`. The order is not defined and the entries already in `Hits` stay.
 
 ## TPdfContentLinks
 
-`class` · [Pdf4D.Extract.Content.Annotations.pas:64](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L64)
+`class` · [Pdf4D.Extract.Content.Annotations.pas:73](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L73)
 
 ```delphi
 TPdfContentLinks = class
@@ -120,13 +120,13 @@ Internal. Builds the links of a page in page coordinates, with the indexes of th
 class function Build(const Page: IPdfPage; const Space: TPdfPageSpace; const Blocks: TArray<TPdfContentBlock>; const Log: TPdfLog): TArray<TPdfContentLink>; static;
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:76](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L76)
+[Pdf4D.Extract.Content.Annotations.pas:94](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L94)
 
 Returns the links of `Page` with boxes in `Space` and the indexes of the words of `Blocks` whose box centre lies in a quad of the link. At most `DefaultMaxAnnotations` links are listed, with one log line when the page has more annotations; `Log` may be nil.
 
 ## TPdfWidgetPlace
 
-`record` · [Pdf4D.Extract.Content.Annotations.pas:81](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L81)
+`record` · [Pdf4D.Extract.Content.Annotations.pas:108](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L108)
 
 ```delphi
 TPdfWidgetPlace = record
@@ -142,7 +142,7 @@ Internal. A widget of a field before it is placed in the space of its page: the 
 FieldName: string;
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:82](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L82)
+[Pdf4D.Extract.Content.Annotations.pas:109](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L109)
 
 The fully qualified name of the field.
 
@@ -152,7 +152,7 @@ The fully qualified name of the field.
 Kind: TPdfFieldKind;
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:83](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L83)
+[Pdf4D.Extract.Content.Annotations.pas:110](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L110)
 
 The kind of the field.
 
@@ -162,7 +162,7 @@ The kind of the field.
 Value: string;
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:84](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L84)
+[Pdf4D.Extract.Content.Annotations.pas:111](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L111)
 
 The value of the field as text; empty when it cannot be read.
 
@@ -172,13 +172,13 @@ The value of the field as text; empty when it cannot be read.
 Rect: TPdfRectangle;
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:85](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L85)
+[Pdf4D.Extract.Content.Annotations.pas:112](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L112)
 
 The /Rect of the widget annotation in PDF user space.
 
 ## TPdfWidgetIndex
 
-`class` · [Pdf4D.Extract.Content.Annotations.pas:91](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L91)
+`class` · [Pdf4D.Extract.Content.Annotations.pas:118](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L118)
 
 ```delphi
 TPdfWidgetIndex = class
@@ -194,7 +194,7 @@ Internal. The widgets of the form of a document by page, built on first use and 
 constructor Create(const Document: TPDDocument);
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:114](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L114)
+[Pdf4D.Extract.Content.Annotations.pas:141](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L141)
 
 Creates an empty index on `Document`, which it does not own and which must outlive the index. Nothing is read until `WidgetsOf` is called.
 
@@ -206,7 +206,7 @@ Creates an empty index on `Document`, which it does not own and which must outli
 destructor Destroy; override;
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:115](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L115)
+[Pdf4D.Extract.Content.Annotations.pas:142](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L142)
 
 Frees the index and what it holds; the document is not freed.
 
@@ -218,6 +218,6 @@ Frees the index and what it holds; the document is not freed.
 function WidgetsOf(const PageIndex: Integer; const Space: TPdfPageSpace): TArray<TPdfContentWidget>;
 ```
 
-[Pdf4D.Extract.Content.Annotations.pas:117](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L117)
+[Pdf4D.Extract.Content.Annotations.pas:144](../../../src/Extract/Pdf4D.Extract.Content.Annotations.pas#L144)
 
 Returns the widgets on the page with 0-based `PageIndex`, with boxes in `Space`, in the order of the field tree. Builds the index on the first call; empty when the page has no widgets, and a widget whose box is not finite is left out.

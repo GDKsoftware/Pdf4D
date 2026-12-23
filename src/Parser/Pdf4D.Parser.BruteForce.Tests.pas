@@ -32,6 +32,12 @@ type
     function CorruptedFile(const Delta: Int64): TBytes;
     function TruncationSubject(const Style: TXrefStyle): TBytes;
     procedure AssertTruncationsRecoverOrRaise(const Data: TBytes);
+    function NestedStrings(const Count: Integer): TBytes;
+    function NestedStreamsWithoutLength(const Count: Integer): TBytes;
+    function NestedObjectStreams(const Count: Integer): TBytes;
+    function InsideOpenStrings(const Data: TBytes; const Count: Integer): TBytes;
+    function PaddedFileWithoutXref: TBytes;
+    procedure AssertLoadRaisesLimit(const Data: TBytes);
 
   public
     [Setup]
@@ -81,6 +87,30 @@ type
 
     [Test]
     procedure TestObjectLimitIsTheLimitOfXrefStreams;
+
+    [Test]
+    procedure TestStringsThatRunIntoEachOtherRaiseTheLimit;
+
+    [Test]
+    procedure TestStreamsThatShareOneEndRaiseTheLimit;
+
+    [Test]
+    procedure TestObjectStreamsThatShareOneEndRaiseTheLimit;
+
+    [Test]
+    procedure TestManyObjectsInsideOpenStringsRaiseTheLimit;
+
+    [Test]
+    procedure TestFewObjectsInsideOpenStringsStillLoad;
+
+    [Test]
+    procedure TestMarkersWithoutContentAreSkippedWithoutException;
+
+    [Test]
+    [TestCase('Garbage follows', 'garbage,False')]
+    [TestCase('An object follows', ',True')]
+    [TestCase('A number without a generation follows', '4 x,False')]
+    procedure TestOnlyGarbageAfterAnEofMarkerEndsTheSearch(const AfterMarker: string; const ExpectsLaterCatalog: Boolean);
   end;
 
 implementation
@@ -94,6 +124,9 @@ uses
 
 const
   TruncationStep = 7;
+  PdfHeaderLine = '%PDF-1.4'#10;
+  NestedObjectCount = 2000;
+  SearchExceptionLogFragment = 'An exception occurred during brute force';
 
 { TBruteForceParserTests }
 
@@ -457,6 +490,187 @@ end;
 procedure TBruteForceParserTests.TestObjectLimitIsTheLimitOfXrefStreams;
 begin
   Assert.AreEqual<Integer>(8388607, TBruteForceParser.MaxFoundObjects);
+end;
+
+// Every object opens a string that is never closed, so each one runs on to the end of the file
+function TBruteForceParserTests.NestedStrings(const Count: Integer): TBytes;
+begin
+  const Text = TStringBuilder.Create;
+  try
+    Text.Append(PdfHeaderLine);
+    for var Number := 1 to Count do
+    begin
+      Text.Append(Format('%d 0 obj(', [Number]));
+    end;
+    Result := Ascii(Text.ToString);
+  finally
+    Text.Free;
+  end;
+end;
+
+// Every object starts a stream without a /Length, and the file has one "endstream": each stream is read up to it
+function TBruteForceParserTests.NestedStreamsWithoutLength(const Count: Integer): TBytes;
+begin
+  const Text = TStringBuilder.Create;
+  try
+    Text.Append(PdfHeaderLine);
+    for var Number := 1 to Count do
+    begin
+      Text.Append(Format('%d 0 obj<<>>stream'#10, [Number]));
+    end;
+    Text.Append('endstream endobj'#10);
+    Result := Ascii(Text.ToString);
+  finally
+    Text.Free;
+  end;
+end;
+
+// Every object is an object stream whose /Length ends at the one "endstream" of the file. The trailer names a catalog
+// and an info dictionary, so the object streams are read by the search for object streams only.
+function TBruteForceParserTests.NestedObjectStreams(const Count: Integer): TBytes;
+const
+  // Numbers of four digits and a /Length of seven: every head has the same length
+  FirstStreamNumber = 1000;
+  StreamHead = '%d 0 obj<</Type/ObjStm/N 0/First 0/Length %.7d>>stream'#10;
+begin
+  Assert.IsTrue(Count <= 9000, 'the object numbers keep four digits');
+  const HeadLength = Format(StreamHead, [FirstStreamNumber, 0]).Length;
+  const Text = TStringBuilder.Create;
+  try
+    Text.Append(PdfHeaderLine);
+    Text.Append('1 0 obj<</Type/Catalog/Pages 3 0 R>>endobj'#10);
+    Text.Append('2 0 obj<</Producer(Pdf4D)>>endobj'#10);
+    Text.Append('3 0 obj<</Type/Pages/Kids[]/Count 0>>endobj'#10);
+    for var Index := 0 to Count - 1 do
+    begin
+      const LengthToTheSharedEnd = (Count - 1 - Index) * HeadLength;
+      Text.Append(Format(StreamHead, [FirstStreamNumber + Index, LengthToTheSharedEnd]));
+    end;
+    Text.Append('endstream endobj'#10'trailer<</Root 1 0 R/Info 2 0 R>>'#10);
+    Result := Ascii(Text.ToString);
+  finally
+    Text.Free;
+  end;
+end;
+
+// Data with Count objects in front of its first object that each open a string; the strings are closed at the end of
+// the file. Every one of them spans the whole file, and the objects of Data lie inside them.
+function TBruteForceParserTests.InsideOpenStrings(const Data: TBytes; const Count: Integer): TBytes;
+begin
+  const Opening = TStringBuilder.Create;
+  try
+    for var Number := 1 to Count do
+    begin
+      Opening.Append(Format('%d 0 obj(', [1000 + Number]));
+    end;
+    const HeaderLength = IndexOf(Data, '1 0 obj');
+    Assert.IsTrue(HeaderLength > 0, 'the file starts with a header');
+    const Closing = StringOfChar(')', Count) + ' endobj'#10;
+    Result := Copy(Data, 0, HeaderLength) + Ascii(Opening.ToString) + Copy(Data, HeaderLength) + Ascii(Closing);
+  finally
+    Opening.Free;
+  end;
+end;
+
+function TBruteForceParserTests.PaddedFileWithoutXref: TBytes;
+begin
+  const Builder = MinimalBuilder;
+  try
+    Builder.AddObject(4, Format('<< /Padding <%s> >>', [StringOfChar('0', 4000)]));
+    Result := CutAfterLastEndObj(Builder.Build(TXrefStyle.Table));
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TBruteForceParserTests.AssertLoadRaisesLimit(const Data: TBytes);
+begin
+  Assert.WillRaiseWithMessageRegex(
+    procedure
+    begin
+      Load(Data).Free;
+    end,
+    EPdfLimitExceededException,
+    'The objects read from the file span more than \d+ bytes');
+end;
+
+procedure TBruteForceParserTests.TestStringsThatRunIntoEachOtherRaiseTheLimit;
+begin
+  AssertLoadRaisesLimit(NestedStrings(NestedObjectCount));
+end;
+
+procedure TBruteForceParserTests.TestStreamsThatShareOneEndRaiseTheLimit;
+begin
+  AssertLoadRaisesLimit(NestedStreamsWithoutLength(NestedObjectCount));
+end;
+
+procedure TBruteForceParserTests.TestObjectStreamsThatShareOneEndRaiseTheLimit;
+begin
+  AssertLoadRaisesLimit(NestedObjectStreams(NestedObjectCount));
+end;
+
+procedure TBruteForceParserTests.TestManyObjectsInsideOpenStringsRaiseTheLimit;
+begin
+  AssertLoadRaisesLimit(InsideOpenStrings(PaddedFileWithoutXref, 10));
+end;
+
+// Six objects that span the whole file, and the objects of the file itself: seven times the file, which a file that
+// holds another file without compression can come to as well
+procedure TBruteForceParserTests.TestFewObjectsInsideOpenStringsStillLoad;
+begin
+  FDocument := Load(InsideOpenStrings(PaddedFileWithoutXref, 6));
+
+  const Root = RootOf(FDocument);
+  Assert.AreEqual(TCosNames.Catalog, Root.GetNameAsString(TCosNames.Type_, ''));
+  var Pages: TCosDictionary;
+  Assert.IsTrue(Root.TryGetCosDictionary(TCosNames.Pages, Pages));
+  Assert.AreEqual<Integer>(1, Pages.GetInt(TCosNames.Count, 0));
+end;
+
+// A marker with nothing behind it that could be an object or a dictionary is the usual case in a damaged file: it costs
+// no exception
+procedure TBruteForceParserTests.TestMarkersWithoutContentAreSkippedWithoutException;
+begin
+  const MarkerCount = 1000;
+  const Text = TStringBuilder.Create;
+  var Data: TBytes;
+  try
+    Text.Append(PdfHeaderLine);
+    for var Index := 1 to MarkerCount do
+    begin
+      Text.Append('%%EOF'#10'x trailer x 1 trailer<x'#10);
+    end;
+    Data := Ascii(Text.ToString);
+  finally
+    Text.Free;
+  end;
+
+  Assert.WillRaise(
+    procedure
+    begin
+      Load(Data).Free;
+    end,
+    EPdfParseException);
+  Assert.IsFalse(HasLogLine(SearchExceptionLogFragment));
+end;
+
+// What follows a marker and is not the start of an object or an xref table is not part of the file: a catalog behind
+// it is not found. A marker with an object behind it is the end of an earlier revision.
+procedure TBruteForceParserTests.TestOnlyGarbageAfterAnEofMarkerEndsTheSearch(const AfterMarker: string; const ExpectsLaterCatalog: Boolean);
+begin
+  const Builder = MinimalBuilder;
+  var Data: TBytes;
+  try
+    Data := CutAfterLastEndObj(Builder.Build(TXrefStyle.Table));
+  finally
+    Builder.Free;
+  end;
+  const LaterCatalog = '4 0 obj'#10'<< /Type /Catalog /Pages 2 0 R /Lang (nl) >>'#10'endobj'#10;
+  const Tail = Format('%%%%EOF'#10'%s'#10'%s', [AfterMarker, LaterCatalog]);
+
+  FDocument := Load(Data + Ascii(Tail));
+
+  Assert.AreEqual(ExpectsLaterCatalog, RootOf(FDocument).ContainsKey(TCosNames.Lang));
 end;
 
 end.

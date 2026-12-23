@@ -21,7 +21,7 @@ type
 
   public
     constructor Create; overload;
-    // Raises EArgumentOutOfRangeException when Limits.MaxPathVerbs < 1 or Limits.MaxEdgeWork < 1
+    // Raises EArgumentOutOfRangeException when Limits.MaxPathVerbs, Limits.MaxEdgeWork or Limits.MaxMeasureSegments is below 1
     constructor Create(const Limits: TPdfNativeLimits); overload;
 
     function Name: string;
@@ -56,6 +56,11 @@ begin
   if Limits.MaxEdgeWork < 1 then
   begin
     raise EArgumentOutOfRangeException.CreateFmt('MaxEdgeWork is %d, it must be at least 1', [Limits.MaxEdgeWork]);
+  end;
+
+  if Limits.MaxMeasureSegments < 1 then
+  begin
+    raise EArgumentOutOfRangeException.CreateFmt('MaxMeasureSegments is %d, it must be at least 1', [Limits.MaxMeasureSegments]);
   end;
 
   inherited Create;

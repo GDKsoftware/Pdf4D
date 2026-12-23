@@ -28,7 +28,7 @@ Implements `IPdfSignature` for one signature dictionary. It holds the document h
 constructor Create(const Handle: IPdfDocumentHandle; const Signature: TPDSignature);
 ```
 
-[Pdf4D.Api.Signature.pas:25](../../../src/Api/Pdf4D.Api.Signature.pas#L25)
+[Pdf4D.Api.Signature.pas:24](../../../src/Api/Pdf4D.Api.Signature.pas#L24)
 
 Creates the API object for `Signature` and keeps a reference to `Handle`. The signature belongs to its field, which the handle keeps alive.
 
@@ -40,7 +40,7 @@ Creates the API object for `Signature` and keeps a reference to `Handle`. The si
 class function Wrap(const Handle: IPdfDocumentHandle; const Signatures: TArray<TPDSignature>): TArray<IPdfSignature>; static;
 ```
 
-[Pdf4D.Api.Signature.pas:28](../../../src/Api/Pdf4D.Api.Signature.pas#L28)
+[Pdf4D.Api.Signature.pas:27](../../../src/Api/Pdf4D.Api.Signature.pas#L27)
 
 Returns one `IPdfSignature` for each model signature, in the same order. Returns an empty array when `Signatures` is empty.
 
@@ -50,7 +50,7 @@ Returns one `IPdfSignature` for each model signature, in the same order. Returns
 function Name: string;
 ```
 
-[Pdf4D.Api.Signature.pas:30](../../../src/Api/Pdf4D.Api.Signature.pas#L30)
+[Pdf4D.Api.Signature.pas:29](../../../src/Api/Pdf4D.Api.Signature.pas#L29)
 
 Returns `/Name`, or an empty string when it is missing or cannot be read.
 
@@ -60,7 +60,7 @@ Returns `/Name`, or an empty string when it is missing or cannot be read.
 function Reason: string;
 ```
 
-[Pdf4D.Api.Signature.pas:31](../../../src/Api/Pdf4D.Api.Signature.pas#L31)
+[Pdf4D.Api.Signature.pas:30](../../../src/Api/Pdf4D.Api.Signature.pas#L30)
 
 Returns `/Reason`, or an empty string when it is missing or cannot be read.
 
@@ -70,7 +70,7 @@ Returns `/Reason`, or an empty string when it is missing or cannot be read.
 function Location: string;
 ```
 
-[Pdf4D.Api.Signature.pas:32](../../../src/Api/Pdf4D.Api.Signature.pas#L32)
+[Pdf4D.Api.Signature.pas:31](../../../src/Api/Pdf4D.Api.Signature.pas#L31)
 
 Returns `/Location`, or an empty string when it is missing or cannot be read.
 
@@ -80,7 +80,7 @@ Returns `/Location`, or an empty string when it is missing or cannot be read.
 function ContactInfo: string;
 ```
 
-[Pdf4D.Api.Signature.pas:33](../../../src/Api/Pdf4D.Api.Signature.pas#L33)
+[Pdf4D.Api.Signature.pas:32](../../../src/Api/Pdf4D.Api.Signature.pas#L32)
 
 Returns `/ContactInfo`, or an empty string when it is missing or cannot be read.
 
@@ -90,7 +90,7 @@ Returns `/ContactInfo`, or an empty string when it is missing or cannot be read.
 function HasSignDate: Boolean;
 ```
 
-[Pdf4D.Api.Signature.pas:34](../../../src/Api/Pdf4D.Api.Signature.pas#L34)
+[Pdf4D.Api.Signature.pas:33](../../../src/Api/Pdf4D.Api.Signature.pas#L33)
 
 True when `/M` holds a readable date. Reads the date on every call.
 
@@ -100,7 +100,7 @@ True when `/M` holds a readable date. Reads the date on every call.
 function SignDate: TDateTime;
 ```
 
-[Pdf4D.Api.Signature.pas:35](../../../src/Api/Pdf4D.Api.Signature.pas#L35)
+[Pdf4D.Api.Signature.pas:34](../../../src/Api/Pdf4D.Api.Signature.pas#L34)
 
 Returns the wall clock time of `/M`, or 0 when there is no readable date.
 
@@ -110,7 +110,7 @@ Returns the wall clock time of `/M`, or 0 when there is no readable date.
 function SignDateOffsetMinutes: Integer;
 ```
 
-[Pdf4D.Api.Signature.pas:36](../../../src/Api/Pdf4D.Api.Signature.pas#L36)
+[Pdf4D.Api.Signature.pas:35](../../../src/Api/Pdf4D.Api.Signature.pas#L35)
 
 Returns the time zone offset of `/M` in minutes east of UTC, or 0 when there is no readable date.
 
@@ -120,7 +120,7 @@ Returns the time zone offset of `/M` in minutes east of UTC, or 0 when there is 
 function Filter: string;
 ```
 
-[Pdf4D.Api.Signature.pas:37](../../../src/Api/Pdf4D.Api.Signature.pas#L37)
+[Pdf4D.Api.Signature.pas:36](../../../src/Api/Pdf4D.Api.Signature.pas#L36)
 
 Returns `/Filter`, or an empty string when it is missing or cannot be read.
 
@@ -130,7 +130,7 @@ Returns `/Filter`, or an empty string when it is missing or cannot be read.
 function SubFilter: string;
 ```
 
-[Pdf4D.Api.Signature.pas:38](../../../src/Api/Pdf4D.Api.Signature.pas#L38)
+[Pdf4D.Api.Signature.pas:37](../../../src/Api/Pdf4D.Api.Signature.pas#L37)
 
 Returns `/SubFilter`, or an empty string when it is missing or cannot be read.
 
@@ -140,7 +140,7 @@ Returns `/SubFilter`, or an empty string when it is missing or cannot be read.
 function ByteRange: TArray<Int64>;
 ```
 
-[Pdf4D.Api.Signature.pas:39](../../../src/Api/Pdf4D.Api.Signature.pas#L39)
+[Pdf4D.Api.Signature.pas:38](../../../src/Api/Pdf4D.Api.Signature.pas#L38)
 
 Returns the values of `/ByteRange`, or an empty array when it is no array or cannot be read. An item that is no number gives -1.
 
@@ -150,7 +150,7 @@ Returns the values of `/ByteRange`, or an empty array when it is no array or can
 function Contents: TBytes;
 ```
 
-[Pdf4D.Api.Signature.pas:40](../../../src/Api/Pdf4D.Api.Signature.pas#L40)
+[Pdf4D.Api.Signature.pas:39](../../../src/Api/Pdf4D.Api.Signature.pas#L39)
 
 Returns the raw bytes of `/Contents`, or an empty array when it is no string or cannot be read.
 
@@ -160,6 +160,6 @@ Returns the raw bytes of `/Contents`, or an empty array when it is no string or 
 function CoversWholeDocument: Boolean;
 ```
 
-[Pdf4D.Api.Signature.pas:41](../../../src/Api/Pdf4D.Api.Signature.pas#L41)
+[Pdf4D.Api.Signature.pas:40](../../../src/Api/Pdf4D.Api.Signature.pas#L40)
 
-True when the byte range covers the source file from offset 0 to its full length. An `EPdfException` is logged and gives False.
+True when the two ranges of the byte range cover the source file from offset 0 to its full length except for the hexadecimal string of `/Contents`; see `IPdfSignature.CoversWholeDocument`. It reads the gap between the ranges from the source file and leaves the position of the source as it was. An `EPdfException` is logged and gives False.

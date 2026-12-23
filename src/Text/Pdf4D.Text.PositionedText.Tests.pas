@@ -21,6 +21,11 @@ type
     class function Box(const PageIndex, LineIndex: Integer; const Left: Single): TPdfGlyphBox; static;
     // 'ab', a line separator, 'cd': the glyphs a and b are on line 0, c and d on line 1, and c and d are on page SecondPage
     procedure CreateTwoLines(const SecondPage: Integer);
+    // Text whose characters all sit on the first glyph of one ActualText sequence of GlyphCount glyphs, a line each
+    class function NewOneSequenceText(const Text: string; const GlyphCount: Integer): TPdfPositionedText; static;
+    // Glyphs on a few pages and lines, in and out of ActualText sequences, and characters that point to them in and out of order
+    class function NewMixedText: TPdfPositionedText; static;
+    procedure AssertSameRuns(const Expected, Actual: TArray<TPdfLocatedRun>; const Range: string);
 
   public
     [TearDown]
@@ -71,6 +76,29 @@ type
 
     [Test]
     procedure TestLocateWholeLargeTextWithActualTextIsFast;
+
+    [Test]
+    procedure TestLocateOfManyRangesInOneSequenceVisitsItsGlyphsOnce;
+
+    [Test]
+    procedure TestLocateInsideASequenceGivesTheRunsThatItGivesWithoutReuse;
+
+    [Test]
+    procedure TestLocateInsideASequenceGivesQuadsOfItsOwn;
+
+    [Test]
+    [TestCase('InsideOneSequence', '2,3,True,1')]
+    [TestCase('OutsideASequence', '6,1,False,0')]
+    [TestCase('AcrossTheEndOfASequence', '4,3,False,0')]
+    [TestCase('OnlyASeparator', '5,1,False,0')]
+    [TestCase('Empty', '2,0,False,0')]
+    procedure TestTryGetActualTextSpanOfRange(const Start, Length: Integer; const Expected: Boolean; const ExpectedSpan: Integer);
+
+    [Test]
+    procedure TestTryGetActualTextSpanOfRangeIsFalseForGlyphsOutOfOrder;
+
+    [Test]
+    procedure TestTryGetActualTextSpanOfRangeOutOfRangeRaises;
   end;
 
 implementation
@@ -324,6 +352,175 @@ begin
   Assert.AreEqual<Integer>(GlyphsPerPage, Length(Runs[0].Text));
   // Quadratic work would take minutes; the bound leaves room for a slow machine
   Assert.IsTrue(Elapsed < 2000, Format('Locate took %d ms', [Elapsed]));
+end;
+
+class function TPdfPositionedTextTests.NewOneSequenceText(const Text: string; const GlyphCount: Integer): TPdfPositionedText;
+begin
+  var Glyphs: TArray<TPdfGlyphBox>;
+  var CharToGlyph: TArray<Integer>;
+  SetLength(Glyphs, GlyphCount);
+  SetLength(CharToGlyph, Length(Text));
+  for var Index := 0 to GlyphCount - 1 do
+  begin
+    Glyphs[Index] := Box(0, Index, 0);
+    Glyphs[Index].ActualTextSpan := 1;
+  end;
+  for var Index := 0 to High(CharToGlyph) do
+  begin
+    CharToGlyph[Index] := 0;
+  end;
+
+  Result := TPdfPositionedText.Create(Text, Glyphs, CharToGlyph);
+end;
+
+class function TPdfPositionedTextTests.NewMixedText: TPdfPositionedText;
+begin
+  const GlyphCount = 48;
+  const CharCount = 64;
+  var Glyphs: TArray<TPdfGlyphBox>;
+  var CharToGlyph: TArray<Integer>;
+  SetLength(Glyphs, GlyphCount);
+  SetLength(CharToGlyph, CharCount);
+
+  var Seed := 4711;
+  for var Index := 0 to GlyphCount - 1 do
+  begin
+    Seed := (Seed * 75 + 74) mod 65537;
+    // Three pages; the lines and the places on a line go back and forth; four sequences that lie through one another
+    Glyphs[Index] := Box(Index div 16, (Index div 4) + (Seed mod 2), (Seed mod 13) * 7);
+    Glyphs[Index].ActualTextSpan := (Seed div 16) mod 5;
+  end;
+
+  var Glyph := 0;
+  for var Index := 0 to CharCount - 1 do
+  begin
+    Seed := (Seed * 75 + 74) mod 65537;
+    case Seed mod 8 of
+      0: CharToGlyph[Index] := -1;
+      1: CharToGlyph[Index] := Seed mod GlyphCount;
+      2, 3: CharToGlyph[Index] := Glyph;
+    else
+      Glyph := (Glyph + 1) mod GlyphCount;
+      CharToGlyph[Index] := Glyph;
+    end;
+  end;
+
+  Result := TPdfPositionedText.Create(StringOfChar('a', CharCount), Glyphs, CharToGlyph);
+end;
+
+procedure TPdfPositionedTextTests.AssertSameRuns(const Expected, Actual: TArray<TPdfLocatedRun>; const Range: string);
+begin
+  Assert.AreEqual<Integer>(Length(Expected), Length(Actual), Range + ': runs');
+  for var Run := 0 to High(Expected) do
+  begin
+    Assert.AreEqual<Integer>(Expected[Run].PageIndex, Actual[Run].PageIndex, Range + ': page');
+    Assert.AreEqual(Expected[Run].Text, Actual[Run].Text, Range + ': text');
+    Assert.AreEqual<Integer>(Length(Expected[Run].Quads), Length(Actual[Run].Quads), Range + ': quads');
+    for var Quad := 0 to High(Expected[Run].Quads) do
+    begin
+      Assert.IsTrue(CompareMem(@Expected[Run].Quads[Quad], @Actual[Run].Quads[Quad], SizeOf(TPdfQuad)), Range + ': quad');
+    end;
+  end;
+end;
+
+procedure TPdfPositionedTextTests.TestLocateOfManyRangesInOneSequenceVisitsItsGlyphsOnce;
+begin
+  const WordCount = 2000;
+  const GlyphCount = 2000;
+  FText := NewOneSequenceText(StringOfChar('a', WordCount), GlyphCount);
+
+  for var Start := 1 to WordCount do
+  begin
+    const Runs = FText.Locate(Start, 1);
+    Assert.AreEqual<Integer>(GlyphCount, Length(Runs[0].Quads));
+  end;
+
+  // Without reuse every call goes over all the glyphs of the sequence: WordCount times GlyphCount
+  Assert.AreEqual<Int64>(GlyphCount, FText.GlyphsVisited);
+end;
+
+procedure TPdfPositionedTextTests.TestLocateInsideASequenceGivesTheRunsThatItGivesWithoutReuse;
+begin
+  FText := NewMixedText;
+  const WithoutReuse = NewMixedText;
+  try
+    WithoutReuse.IsSequenceReuseOff := True;
+    const CharCount = Length(FText.Text);
+    var InsideOneSequence := 0;
+    var Span: Integer;
+
+    for var Start := 1 to CharCount do
+    begin
+      for var Count := 0 to CharCount - Start + 1 do
+      begin
+        if FText.TryGetActualTextSpanOfRange(Start, Count, Span) then
+        begin
+          Inc(InsideOneSequence);
+        end;
+        AssertSameRuns(WithoutReuse.Locate(Start, Count), FText.Locate(Start, Count), Format('%d characters from %d', [Count, Start]));
+      end;
+    end;
+
+    Assert.IsTrue(InsideOneSequence > 20, Format('%d ranges lie inside one sequence', [InsideOneSequence]));
+    Assert.IsTrue(FText.GlyphsVisited < WithoutReuse.GlyphsVisited, 'the runs of a sequence were reused');
+  finally
+    WithoutReuse.Free;
+  end;
+end;
+
+procedure TPdfPositionedTextTests.TestLocateInsideASequenceGivesQuadsOfItsOwn;
+begin
+  FText := NewOneSequenceText('ab', 2);
+
+  const First = FText.Locate(1, 1);
+  First[0].Quads[0] := TPdfQuad.Create(TPointF.Create(1, 1), TPointF.Create(2, 1), TPointF.Create(2, 2), TPointF.Create(1, 2));
+  const Second = FText.Locate(2, 1);
+
+  Assert.AreEqual(Double(0), Double(Second[0].Quads[0].P1.X), Tolerance);
+  Assert.AreEqual(Double(10), Double(Second[0].Quads[0].P2.X), Tolerance);
+end;
+
+procedure TPdfPositionedTextTests.TestTryGetActualTextSpanOfRange(const Start, Length: Integer; const Expected: Boolean; const ExpectedSpan: Integer);
+begin
+  // 'abcd' on two glyphs of sequence 1, a separator, 'e' on a glyph outside it
+  var First := Box(0, 0, 0);
+  var Second := Box(0, 0, 10);
+  First.ActualTextSpan := 1;
+  Second.ActualTextSpan := 1;
+  FText := TPdfPositionedText.Create('abcd e', [First, Second, Box(0, 0, 30)], [0, 0, 1, 1, -1, 2]);
+  var Span: Integer;
+
+  const Actual = FText.TryGetActualTextSpanOfRange(Start, Length, Span);
+
+  Assert.AreEqual(Expected, Actual);
+  Assert.AreEqual<Integer>(ExpectedSpan, Span);
+end;
+
+procedure TPdfPositionedTextTests.TestTryGetActualTextSpanOfRangeIsFalseForGlyphsOutOfOrder;
+begin
+  var First := Box(0, 0, 0);
+  var Second := Box(0, 0, 10);
+  First.ActualTextSpan := 1;
+  Second.ActualTextSpan := 1;
+  FText := TPdfPositionedText.Create('aba', [First, Second], [0, 1, 0]);
+  var Span: Integer;
+
+  Assert.IsTrue(FText.TryGetActualTextSpanOfRange(1, 2, Span), 'ascending');
+  Assert.IsFalse(FText.TryGetActualTextSpanOfRange(1, 3, Span), 'the first glyph comes back');
+  Assert.IsFalse(FText.TryGetActualTextSpanOfRange(2, 2, Span), 'descending');
+end;
+
+procedure TPdfPositionedTextTests.TestTryGetActualTextSpanOfRangeOutOfRangeRaises;
+begin
+  CreateTwoLines(0);
+
+  Assert.WillRaise(
+    procedure
+    begin
+      var Span: Integer;
+      FText.TryGetActualTextSpanOfRange(4, 3, Span);
+    end,
+    EArgumentOutOfRangeException);
 end;
 
 end.

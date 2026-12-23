@@ -107,6 +107,8 @@ type
     class function CreateMask(const Stream: TCosStream; const Parent: TPDResources): TPDImageXObject; static;
     // RGBA with /Mask and /SMask applied, straight alpha
     function BuildImage(const MaxImagePixels: Int64): TPdfBitmap;
+    // The subsampling that makes the bitmap of this image with its mask applied fit MaxImagePixels
+    function SubsamplingWithMask(const MaskImage: TPDImageXObject; const MaxImagePixels: Int64): Integer;
     function TryExtractMatte(const SoftMask: TPDImageXObject; out Matte: TArray<Single>): Boolean;
     procedure ApplyMask(var Image: TPdfBitmap; const Mask: TPdfBitmap; const InterpolateMask, IsSoft: Boolean; const Matte: TArray<Single>);
 
@@ -948,6 +950,7 @@ begin
     if Assigned(MaskImage) then
     begin
       Subsampling := Max(Subsampling, MaskImage.SubsamplingFor(MaxImagePixels));
+      Subsampling := Max(Subsampling, SubsamplingWithMask(MaskImage, MaxImagePixels));
     end;
     if Subsampling > 1 then
     begin
@@ -978,6 +981,18 @@ begin
     Mask.Free;
     SoftMask.Free;
   end;
+end;
+
+// ApplyMask scales the image and its mask to the larger width and the larger height of the two, so that size has to fit the limit as
+// well: an image and a mask that each fit can make a bitmap that does not. The subsampled size of that bitmap is the subsampled size of
+// an image of the larger width and the larger height. For an image and a mask of one size this is the larger of their own subsamplings.
+function TPDImageXObject.SubsamplingWithMask(const MaskImage: TPDImageXObject; const MaxImagePixels: Int64): Integer;
+begin
+  const CombinedWidth = Max(Width, MaskImage.Width);
+  const CombinedHeight = Max(Height, MaskImage.Height);
+  const Components = Max(EffectiveColorSpace.NumberOfComponents, MaskImage.EffectiveColorSpace.NumberOfComponents);
+
+  Result := TSampledImageReader.Subsampling(CombinedWidth, CombinedHeight, Components, MaxImagePixels);
 end;
 
 function TPDImageXObject.TryGetStraightImage(const MaxImagePixels: Int64; out Bitmap: TPdfBitmap): Boolean;

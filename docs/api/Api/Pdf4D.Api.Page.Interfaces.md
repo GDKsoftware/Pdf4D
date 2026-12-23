@@ -50,9 +50,9 @@ The 0-based index of the page that holds the link.
 Quads: TArray<TPdfQuad>;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:22](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L22)
+[Pdf4D.Api.Page.Interfaces.pas:23](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L23)
 
-The areas of the link in PDF user space, like the quads of the text layout: from `/QuadPoints` when they are valid, else one quad from `/Rect`. Each quad starts at the bottom left corner.
+The areas of the link in PDF user space, like the quads of the text layout: from `/QuadPoints` when they are valid, else one quad from `/Rect`. Each quad starts at the bottom left corner. A link has at most 1,024 quads and the links of a page that have more than one quad at most 100,000 together; a link over one of these limits gets the quad of its `/Rect`, with a line in the log.
 
 #### TPdfLink.Kind
 
@@ -60,7 +60,7 @@ The areas of the link in PDF user space, like the quads of the text layout: from
 Kind: TPdfLinkKind;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:23](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L23)
+[Pdf4D.Api.Page.Interfaces.pas:24](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L24)
 
 What the link does: jump to a page, open a URI, or another action.
 
@@ -70,7 +70,7 @@ What the link does: jump to a page, open a URI, or another action.
 TargetPageIndex: Integer;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:25](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L25)
+[Pdf4D.Api.Page.Interfaces.pas:26](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L26)
 
 The 0-based index of the page that the link jumps to. Only meaningful when `Kind` is `GoTo`.
 
@@ -80,13 +80,13 @@ The 0-based index of the page that the link jumps to. Only meaningful when `Kind
 Uri: string;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:27](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L27)
+[Pdf4D.Api.Page.Interfaces.pas:28](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L28)
 
 The URI that the link opens. Only meaningful when `Kind` is `Uri`.
 
 ## IPdfPage
 
-`interface` · [Pdf4D.Api.Page.Interfaces.pas:31](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L31)
+`interface` · [Pdf4D.Api.Page.Interfaces.pas:32](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L32)
 
 ```delphi
 IPdfPage = interface
@@ -102,7 +102,7 @@ A page of a document, from `IPdfDocument.Page` or `IPdfDocument.Pages`. The inte
 function Index: Integer;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:35](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L35)
+[Pdf4D.Api.Page.Interfaces.pas:36](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L36)
 
 Returns the 0-based position of the page in the page tree.
 
@@ -112,7 +112,7 @@ Returns the 0-based position of the page in the page tree.
 function Label_: string;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:37](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L37)
+[Pdf4D.Api.Page.Interfaces.pas:38](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L38)
 
 Returns the page label, such as `1`, `iv` or `A-3`. Returns an empty string when the document has no `/PageLabels` or the label cannot be made.
 
@@ -122,7 +122,7 @@ Returns the page label, such as `1`, `iv` or `A-3`. Returns an empty string when
 function MediaBox: TPdfRectangle;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:39](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L39)
+[Pdf4D.Api.Page.Interfaces.pas:40](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L40)
 
 Returns the media box in PDF user space, inherited from the page tree. Returns US Letter when no page in the tree states one.
 
@@ -132,7 +132,7 @@ Returns the media box in PDF user space, inherited from the page tree. Returns U
 function CropBox: TPdfRectangle;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:40](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L40)
+[Pdf4D.Api.Page.Interfaces.pas:41](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L41)
 
 Returns the crop box, inherited and clipped to the media box. Returns the media box when there is none.
 
@@ -142,7 +142,7 @@ Returns the crop box, inherited and clipped to the media box. Returns the media 
 function BleedBox: TPdfRectangle;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:41](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L41)
+[Pdf4D.Api.Page.Interfaces.pas:42](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L42)
 
 Returns the bleed box of the page itself, not inherited, clipped to the media box. Returns the crop box when there is none.
 
@@ -152,7 +152,7 @@ Returns the bleed box of the page itself, not inherited, clipped to the media bo
 function TrimBox: TPdfRectangle;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:42](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L42)
+[Pdf4D.Api.Page.Interfaces.pas:43](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L43)
 
 Returns the trim box of the page itself, not inherited, clipped to the media box. Returns the crop box when there is none.
 
@@ -162,7 +162,7 @@ Returns the trim box of the page itself, not inherited, clipped to the media box
 function ArtBox: TPdfRectangle;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:43](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L43)
+[Pdf4D.Api.Page.Interfaces.pas:44](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L44)
 
 Returns the art box of the page itself, not inherited, clipped to the media box. Returns the crop box when there is none.
 
@@ -172,7 +172,7 @@ Returns the art box of the page itself, not inherited, clipped to the media box.
 function Rotation: Integer;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:44](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L44)
+[Pdf4D.Api.Page.Interfaces.pas:45](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L45)
 
 Returns the inherited `/Rotate` of the page in degrees: 0, 90, 180 or 270. An angle that is no multiple of 90 gives 0, as in PDFBox.
 
@@ -182,7 +182,7 @@ Returns the inherited `/Rotate` of the page in degrees: 0, 90, 180 or 270. An an
 function ExtractText: string;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:47](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L47)
+[Pdf4D.Api.Page.Interfaces.pas:48](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L48)
 
 Returns the text of this page only, extracted with `TPdfTextOptions.Default`. Raises like `IPdfDocument.ExtractText` and, like it, does not check the permissions.
 
@@ -192,7 +192,7 @@ Returns the text of this page only, extracted with `TPdfTextOptions.Default`. Ra
 function ExtractTextWithPositions: IPdfPositionedText;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:49](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L49)
+[Pdf4D.Api.Page.Interfaces.pas:50](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L50)
 
 Returns the text of this page with the place of every character, extracted with `TPdfTextOptions.Default`. The result is a copy that stays valid after the document is released.
 
@@ -203,7 +203,7 @@ function TextLayout: IPdfTextLayout; overload;
 function TextLayout(const Options: TPdfTextLayoutOptions): IPdfTextLayout; overload;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:51](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L51), [Pdf4D.Api.Page.Interfaces.pas:52](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L52)
+[Pdf4D.Api.Page.Interfaces.pas:52](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L52), [Pdf4D.Api.Page.Interfaces.pas:53](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L53)
 
 Returns the words, segments and lines of this page, with `TPdfTextLayoutOptions.Default` when no options are given. The text is read with `SortByPosition` set, whatever the order in the file. Raises `EArgumentOutOfRangeException` for a negative or NaN `SegmentGapFactor`.
 
@@ -213,7 +213,7 @@ Returns the words, segments and lines of this page, with `TPdfTextLayoutOptions.
 function Links: TArray<TPdfLink>;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:55](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L55)
+[Pdf4D.Api.Page.Interfaces.pas:56](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L56)
 
 Returns the links of this page in the order of `/Annots`. A broken link (no `/Rect`, no action, or a destination that is no page of the document) is skipped with a line in the log; returns an empty array when the page has no links.
 
@@ -223,6 +223,6 @@ Returns the links of this page in the order of `/Annots`. A broken link (no `/Re
 function CosObject: TCosDictionary;
 ```
 
-[Pdf4D.Api.Page.Interfaces.pas:59](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L59)
+[Pdf4D.Api.Page.Interfaces.pas:60](../../../src/Api/Pdf4D.Api.Page.Interfaces.pas#L60)
 
 Returns the page dictionary of the inner layer. The document owns it; it stays valid only while an interface of the same document is alive.

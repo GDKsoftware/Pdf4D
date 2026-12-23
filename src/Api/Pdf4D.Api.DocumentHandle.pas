@@ -47,7 +47,12 @@ type
     FAreLabelsBuilt: Boolean;
 {$IFDEF PDF4D_TESTS}
     class var FStripperHook: TProc;
+    class var FQuadsPerLinkLimitOverride: Integer;
+    class var FLinkQuadsPerPageLimitOverride: Integer;
 {$ENDIF}
+
+    class function GetQuadsPerLinkLimit: Integer; static;
+    class function GetLinkQuadsPerPageLimit: Integer; static;
 
     procedure BuildLabels;
     function ReadLabels: TArray<string>;
@@ -63,7 +68,8 @@ type
     function ReadLinksOfPage(const Page: TPDPage; const PageIndex: Integer): TArray<TPdfLink>;
     function TryBuildLink(const Annotation: TPDAnnotation; const PageIndex: Integer; out Link: TPdfLink): Boolean;
     function TryResolveTarget(const Destination: TCosBase; out TargetPageIndex: Integer): Boolean;
-    class function QuadsOf(const Annotation: TPDAnnotation): TArray<TPdfQuad>; static;
+    function QuadsOf(const Annotation: TPDAnnotation; const PageIndex: Integer): TArray<TPdfQuad>;
+    class function HasTooManyQuads(const Annotation: TPDAnnotation): Boolean; static;
     class function QuadsOfPoints(const Points: TArray<Single>): TArray<TPdfQuad>; static;
     class function LimitedPoint(const X, Y: Single): TPointF; static;
     class function LimitedValue(const Value: Single): Single; static;
@@ -85,6 +91,10 @@ type
     // For tests only, compiled when PDF4D_TESTS is defined: runs when a stripper is set up, inside the code that translates failures.
     // Set before use, reset to nil afterwards.
     class property StripperHook: TProc read FStripperHook write FStripperHook;
+    // For tests only, compiled when PDF4D_TESTS is defined: the most quads that one link, and the links of one page together, get from
+    // /QuadPoints. Set to 0 to restore the default. Not thread-safe to change while links are being read.
+    class property QuadsPerLinkLimit: Integer read GetQuadsPerLinkLimit write FQuadsPerLinkLimitOverride;
+    class property LinkQuadsPerPageLimit: Integer read GetLinkQuadsPerPageLimit write FLinkQuadsPerPageLimitOverride;
 {$ENDIF}
   end;
 
@@ -97,6 +107,7 @@ uses
   Pdf4D.Common.Defines,
   Pdf4D.Cos.Dictionary,
   Pdf4D.Cos.Names,
+  Pdf4D.Cos.PdfArray,
   Pdf4D.Model.PageLabels,
   Pdf4D.Text.PositionStripper;
 
@@ -105,6 +116,11 @@ const
   QuadPointCount = 8;
   // The limit that /Rect values get (a Java int), so that a quad of a link is as big as its rectangle can be
   MaxQuadValue = 2147483647;
+  // The most quads that one link gets from /QuadPoints; a link with more gets the quad of its /Rect. A link has a quad for each line of
+  // text that it runs over.
+  MaxQuadsPerLink = 1024;
+  // The most quads that the links of one page get from /QuadPoints together; the links after that get the quad of their /Rect
+  MaxLinkQuadsPerPage = 100000;
 
 { TPdfDocumentHandle }
 
@@ -280,20 +296,69 @@ begin
   end;
 end;
 
+class function TPdfDocumentHandle.GetQuadsPerLinkLimit: Integer;
+begin
+{$IFDEF PDF4D_TESTS}
+  if FQuadsPerLinkLimitOverride > 0 then
+  begin
+    Result := FQuadsPerLinkLimitOverride;
+    Exit;
+  end;
+
+{$ENDIF}
+  Result := MaxQuadsPerLink;
+end;
+
+class function TPdfDocumentHandle.GetLinkQuadsPerPageLimit: Integer;
+begin
+{$IFDEF PDF4D_TESTS}
+  if FLinkQuadsPerPageLimitOverride > 0 then
+  begin
+    Result := FLinkQuadsPerPageLimitOverride;
+    Exit;
+  end;
+
+{$ENDIF}
+  Result := MaxLinkQuadsPerPage;
+end;
+
 function TPdfDocumentHandle.ReadLinksOfPage(const Page: TPDPage; const PageIndex: Integer): TArray<TPdfLink>;
 begin
   const Links = TList<TPdfLink>.Create;
   try
     const Annotations = Page.Annotations;
     try
+      var QuadsLeft := GetLinkQuadsPerPageLimit;
+      var HasLoggedLimit := False;
       for var Annotation in Annotations do
       begin
         var Link: TPdfLink;
         const IsLink = ((Annotation.SubType = LinkSubType) and TryBuildLink(Annotation, PageIndex, Link));
-        if IsLink then
+        if not IsLink then
         begin
-          Links.Add(Link);
+          Continue;
         end;
+
+        // A link with one quad takes as much as its /Rect would, so only the links with more count for the page
+        const QuadCount = Length(Link.Quads);
+        const CountsForPage = (QuadCount > 1);
+        const IsOverPageLimit = (CountsForPage and (QuadCount > QuadsLeft));
+        if IsOverPageLimit then
+        begin
+          const RectQuad = QuadOfRect(Annotation.Rect);
+          Link.Quads := [RectQuad];
+          if not HasLoggedLimit then
+          begin
+            Log.Warning('The links of page %d have more than %d quads together: the /Rect of the other links is used',
+                        [PageIndex + 1, GetLinkQuadsPerPageLimit]);
+          end;
+          HasLoggedLimit := True;
+        end
+        else if CountsForPage then
+        begin
+          Dec(QuadsLeft, QuadCount);
+        end;
+        Links.Add(Link);
       end;
     finally
       Annotations.Free;
@@ -314,7 +379,7 @@ begin
     Log.Warning('A link on page %d is skipped: it has no valid /Rect', [PageIndex + 1]);
     Exit(False);
   end;
-  Link.Quads := QuadsOf(Annotation);
+  Link.Quads := QuadsOf(Annotation, PageIndex);
 
   var Destination: TCosBase;
   if Annotation.TryGetDestination(Destination) then
@@ -362,9 +427,18 @@ begin
   Result := Resolver.TryResolvePageIndex(Destination, TargetPageIndex);
 end;
 
-// QuadPoints that are no whole number of quads, or hold a value that is not finite, are no reason to lose the link: the /Rect is used
-class function TPdfDocumentHandle.QuadsOf(const Annotation: TPDAnnotation): TArray<TPdfQuad>;
+// QuadPoints that are no whole number of quads, hold a value that is not finite or hold more quads than a link gets are no reason to
+// lose the link: the /Rect is used
+function TPdfDocumentHandle.QuadsOf(const Annotation: TPDAnnotation; const PageIndex: Integer): TArray<TPdfQuad>;
 begin
+  if HasTooManyQuads(Annotation) then
+  begin
+    Log.Warning('A link on page %d has more than %d quads: its /Rect is used', [PageIndex + 1, GetQuadsPerLinkLimit]);
+    const RectQuad = QuadOfRect(Annotation.Rect);
+    Result := [RectQuad];
+    Exit;
+  end;
+
   Result := QuadsOfPoints(Annotation.QuadPoints);
 
   var AreAllFinite := (Length(Result) > 0);
@@ -377,6 +451,14 @@ begin
   begin
     Result := [QuadOfRect(Annotation.Rect)];
   end;
+end;
+
+// The array is counted before it is read, so that an array that many links share is not converted for each of them
+class function TPdfDocumentHandle.HasTooManyQuads(const Annotation: TPDAnnotation): Boolean;
+begin
+  var Points: TCosArray;
+  Result := (Annotation.CosObject.TryGetCosArray(TCosNames.QuadPoints, Points) and
+             ((Points.Count div QuadPointCount) > GetQuadsPerLinkLimit));
 end;
 
 // The points in the files of real viewers run top left, top right, bottom left, bottom right, not counterclockwise as the specification

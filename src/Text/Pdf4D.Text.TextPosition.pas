@@ -30,6 +30,31 @@ type
   // legacy width and height rules of PDFBox. The font is not owned: it belongs to the document.
   TTextPosition = class
   private
+    type
+      // A text that takes insertions close to its start and at its end without moving the rest: the start is kept in
+      // reverse, so that both places are the end of a buffer
+      TMergedText = class
+      private
+        FReversedHead: TStringBuilder;
+        FTail: TStringBuilder;
+
+        function GetLength: Integer;
+        function GetChars(const Offset: Integer): Char;
+        class function Reverse(const Text: string): string; static;
+
+      public
+        constructor Create(const Text: string);
+        destructor Destroy; override;
+
+        // Offset is 0-based: the number of characters that stay in front of Text
+        procedure Insert(const Offset: Integer; const Text: string);
+        function ToString: string; override;
+
+        property Length: Integer read GetLength;
+        property Chars[const Offset: Integer]: Char read GetChars;
+      end;
+
+  private
     FTextMatrix: TPdfMatrix;
     FEndX: Single;
     FEndY: Single;
@@ -44,8 +69,15 @@ type
     FFont: TPDFont;
     FFontSize: Single;
     FFontSizePt: Integer;
+    // The width of the position, followed by a zero for every merged diacritic. The zeros are added when the widths are
+    // read (GetIndividualWidths): FWidthCount is the number of widths.
     FWidths: TArray<Single>;
+    FWidthCount: Integer;
+    // Out of date while FIsUnicodeInMergedText is set
     FUnicode: string;
+    // The text once it is long and takes diacritics, nil before that
+    FMergedText: TMergedText;
+    FIsUnicodeInMergedText: Boolean;
     FDirection: Single;
     FActualTextSpan: Integer;
 
@@ -57,8 +89,15 @@ type
     function YLowerLeftRot(const Rotation: Single): Single;
     function WidthRot(const Rotation: Single): Single;
     function ComputeDirection: Single;
-    procedure InsertDiacritic(const Index: Integer; const Diacritic: TTextPosition);
     function TryFindDiacriticIndex(const Diacritic: TTextPosition; out Index: Integer): Boolean;
+    procedure InsertDiacritic(const Index: Integer; const Diacritic: TTextPosition);
+    procedure InsertText(const Offset: Integer; const Text: string);
+    function UnicodeLength: Integer;
+    function UnicodeCharAt(const Offset: Integer): Char;
+    function WidthAt(const Position: Integer): Single;
+
+    function GetUnicode: string;
+    function GetIndividualWidths: TArray<Single>;
 
     function GetDir: Single;
     function GetXDirAdj: Single;
@@ -77,6 +116,7 @@ type
     constructor Create(const PageRotation: Integer; const PageWidth, PageHeight: Single; const TextMatrix: TPdfMatrix; const EndX, EndY, MaxHeight,
                        IndividualWidth, SpaceWidth: Single; const Unicode: string; const CharCodes: TArray<Integer>; const Font: TPDFont;
                        const FontSize: Single; const FontSizeInPt: Integer);
+    destructor Destroy; override;
 
     // Whether the other position overlaps this one on the line: more than 15% of the width in x, and some overlap in y
     function Contains(const Other: TTextPosition): Boolean;
@@ -95,7 +135,7 @@ type
     property VisuallyOrderedUnicode: string read GetVisuallyOrderedUnicode;
     procedure SetUnicode(const Value: string);
 
-    property Unicode: string read FUnicode;
+    property Unicode: string read GetUnicode;
     // The number of the ActualText sequence that replaced the text of this position, 0 when there is none
     property ActualTextSpan: Integer read FActualTextSpan write FActualTextSpan;
     property CharacterCodes: TArray<Integer> read FCharCodes;
@@ -116,7 +156,7 @@ type
     property WidthOfSpace: Single read FWidthOfSpace;
     property XScale: Single read GetXScale;
     property YScale: Single read GetYScale;
-    property IndividualWidths: TArray<Single> read FWidths;
+    property IndividualWidths: TArray<Single> read GetIndividualWidths;
     property EndX: Single read FEndX;
     property EndY: Single read FEndY;
     // The rotation of the page
@@ -144,6 +184,10 @@ const
     ($02CD, $0331), ($005F, $0332), ($204E, $0359));
   PercentageLimit = 0.15;
   NoDirection = -1;
+  // A text of fewer characters takes a diacritic as a plain string
+  MergedTextThreshold = 16;
+  // A diacritic goes behind the first or the second character (and its low surrogate), or at the end of the text
+  MaxOffsetNearStart = 3;
 
 var
   // Shared and immutable after publication, made on first use
@@ -197,6 +241,83 @@ begin
   Result := Trunc(Value);
 end;
 
+{ TTextPosition.TMergedText }
+
+constructor TTextPosition.TMergedText.Create(const Text: string);
+begin
+  inherited Create;
+  const Reversed = Reverse(Text);
+  FReversedHead := TStringBuilder.Create(Reversed);
+  FTail := TStringBuilder.Create;
+end;
+
+destructor TTextPosition.TMergedText.Destroy;
+begin
+  FTail.Free;
+  FReversedHead.Free;
+  inherited;
+end;
+
+class function TTextPosition.TMergedText.Reverse(const Text: string): string;
+begin
+  const Count = System.Length(Text);
+  SetLength(Result, Count);
+  for var Index := 1 to Count do
+  begin
+    Result[Index] := Text[Count - Index + 1];
+  end;
+end;
+
+function TTextPosition.TMergedText.GetLength: Integer;
+begin
+  Result := FReversedHead.Length + FTail.Length;
+end;
+
+function TTextPosition.TMergedText.GetChars(const Offset: Integer): Char;
+begin
+  const HeadLength = FReversedHead.Length;
+  if Offset < HeadLength then
+  begin
+    Result := FReversedHead.Chars[HeadLength - 1 - Offset];
+  end
+  else
+  begin
+    Result := FTail.Chars[Offset - HeadLength];
+  end;
+end;
+
+procedure TTextPosition.TMergedText.Insert(const Offset: Integer; const Text: string);
+begin
+  if Text = '' then
+  begin
+    Exit;
+  end;
+
+  // The head only takes what goes near the start, else text that grows at its end would be moved at every insertion.
+  // Once the tail has text, the head is longer than MaxOffsetNearStart, so an insertion near the start lands in the head.
+  const HeadLength = FReversedHead.Length;
+  const IsAtEndOfLongText = ((Offset = Length) and (Offset > MaxOffsetNearStart));
+  if IsAtEndOfLongText then
+  begin
+    FTail.Append(Text);
+  end
+  else if Offset <= HeadLength then
+  begin
+    const Reversed = Reverse(Text);
+    FReversedHead.Insert(HeadLength - Offset, Reversed);
+  end
+  else
+  begin
+    FTail.Insert(Offset - HeadLength, Text);
+  end;
+end;
+
+function TTextPosition.TMergedText.ToString: string;
+begin
+  const ReversedHead = FReversedHead.ToString;
+  Result := Reverse(ReversedHead) + FTail.ToString;
+end;
+
 { TTextPosition }
 
 class destructor TTextPosition.Destroy;
@@ -226,6 +347,7 @@ begin
   FPageHeight := PageHeight;
   FPageWidth := PageWidth;
   FWidths := [IndividualWidth];
+  FWidthCount := 1;
   FWidthOfSpace := SpaceWidth;
   FUnicode := Unicode;
   FCharCodes := CharCodes;
@@ -245,14 +367,78 @@ begin
   end;
 end;
 
+destructor TTextPosition.Destroy;
+begin
+  FMergedText.Free;
+  inherited;
+end;
+
 procedure TTextPosition.SetUnicode(const Value: string);
 begin
+  FreeAndNil(FMergedText);
+  FIsUnicodeInMergedText := False;
   FUnicode := Value;
+end;
+
+function TTextPosition.GetUnicode: string;
+begin
+  if FIsUnicodeInMergedText then
+  begin
+    FUnicode := FMergedText.ToString;
+    FIsUnicodeInMergedText := False;
+  end;
+  Result := FUnicode;
+end;
+
+function TTextPosition.UnicodeLength: Integer;
+begin
+  if Assigned(FMergedText) then
+  begin
+    Result := FMergedText.Length;
+  end
+  else
+  begin
+    Result := Length(FUnicode);
+  end;
+end;
+
+function TTextPosition.UnicodeCharAt(const Offset: Integer): Char;
+begin
+  if Assigned(FMergedText) then
+  begin
+    Result := FMergedText.Chars[Offset];
+  end
+  else
+  begin
+    Result := FUnicode[Offset + 1];
+  end;
+end;
+
+function TTextPosition.GetIndividualWidths: TArray<Single>;
+begin
+  // SetLength fills the new entries with zero
+  if Length(FWidths) <> FWidthCount then
+  begin
+    SetLength(FWidths, FWidthCount);
+  end;
+  Result := FWidths;
+end;
+
+function TTextPosition.WidthAt(const Position: Integer): Single;
+begin
+  if Position = 0 then
+  begin
+    Result := FWidths[0];
+  end
+  else
+  begin
+    Result := 0;
+  end;
 end;
 
 function TTextPosition.GetVisuallyOrderedUnicode: string;
 begin
-  Result := FUnicode;
+  Result := Unicode;
 end;
 
 function TTextPosition.ComputeDirection: Single;
@@ -469,18 +655,19 @@ begin
   const DiacriticXStart = Diacritic.XDirAdj;
   const DiacriticXEnd = DiacriticXStart + Diacritic.FWidths[0];
   var CurrentXStart := XDirAdj;
-  const Count = Length(FUnicode);
+  const Count = UnicodeLength;
 
   var Position := 0;
   while (Position < Count) and (not Result) do
   begin
-    if Position >= Length(FWidths) then
+    if Position >= FWidthCount then
     begin
       // A ligature: PDFBOX-2831
       Break;
     end;
 
-    const CurrentXEnd = CurrentXStart + FWidths[Position];
+    const Width: Single = WidthAt(Position);
+    const CurrentXEnd = CurrentXStart + Width;
     // The diacritic overlaps the current character and the one before it. Without a previous character it goes behind the
     // current one.
     if (DiacriticXStart < CurrentXStart) and (DiacriticXEnd <= CurrentXEnd) then
@@ -488,8 +675,9 @@ begin
       Index := Position;
       if Position > 0 then
       begin
-        const OverlapWithCurrent = (DiacriticXEnd - CurrentXStart) / FWidths[Position];
-        const OverlapWithPrevious = (CurrentXStart - DiacriticXStart) / FWidths[Position - 1];
+        const PreviousWidth: Single = WidthAt(Position - 1);
+        const OverlapWithCurrent = (DiacriticXEnd - CurrentXStart) / Width;
+        const OverlapWithPrevious = (CurrentXStart - DiacriticXStart) / PreviousWidth;
         if not (OverlapWithCurrent >= OverlapWithPrevious) then
         begin
           Index := Position - 1;
@@ -518,15 +706,26 @@ begin
 
     if not Result then
     begin
-      CurrentXStart := CurrentXStart + FWidths[Position];
+      CurrentXStart := CurrentXStart + Width;
     end;
-    Inc(Position);
+
+    // Every character behind the first has a width of zero and so starts where the second starts. The ones between the
+    // second and the last therefore take the diacritic when the second does, and are not looked at one by one.
+    const IsBeforeRunOfSameAnswers = ((Position >= 1) and (Position < Count - 1));
+    if IsBeforeRunOfSameAnswers then
+    begin
+      Position := Count - 1;
+    end
+    else
+    begin
+      Inc(Position);
+    end;
   end;
 end;
 
 procedure TTextPosition.MergeDiacritic(const Diacritic: TTextPosition);
 begin
-  if Length(Diacritic.Unicode) > 1 then
+  if Diacritic.UnicodeLength > 1 then
   begin
     Exit;
   end;
@@ -545,36 +744,41 @@ end;
 
 procedure TTextPosition.InsertDiacritic(const Index: Integer; const Diacritic: TTextPosition);
 begin
-  // Java index Index is Delphi position Index + 1
-  var Last := Index;
-  var Merged := Copy(FUnicode, 1, Index);
-
-  var NewWidths: TArray<Single>;
-  SetLength(NewWidths, Length(FWidths) + 1);
-  for var Position := 0 to Index - 1 do
-  begin
-    NewWidths[Position] := FWidths[Position];
-  end;
-  // A zero width entry for the diacritic
-  NewWidths[Index] := FWidths[Index];
-  NewWidths[Index + 1] := 0;
-  for var Position := Index + 1 to High(FWidths) do
-  begin
-    NewWidths[Position + 1] := FWidths[Position];
-  end;
-
   // Combining diacritics always go after the base character, whether the string is in presentation or in logical order
-  Merged := Merged + FUnicode[Index + 1];
+  var Offset := Index + 1;
   // A surrogate pair that starts here stays together
-  if (Index < Length(FUnicode) - 1) and FUnicode[Index + 1].IsHighSurrogate and FUnicode[Index + 2].IsLowSurrogate then
+  const StartsSurrogatePair = ((Index < UnicodeLength - 1) and UnicodeCharAt(Index).IsHighSurrogate and
+                               UnicodeCharAt(Index + 1).IsLowSurrogate);
+  if StartsSurrogatePair then
   begin
-    Merged := Merged + FUnicode[Index + 2];
-    Inc(Last);
+    Inc(Offset);
   end;
-  Merged := Merged + CombineDiacritic(Diacritic.Unicode) + Copy(FUnicode, Last + 2, MaxInt);
 
-  FUnicode := Merged;
-  FWidths := NewWidths;
+  const Combined = CombineDiacritic(Diacritic.Unicode);
+  InsertText(Offset, Combined);
+  // A zero width entry for the diacritic
+  Inc(FWidthCount);
+end;
+
+// A long text is kept as a TMergedText from here on, so that a position that takes very many diacritics does not copy its
+// whole text for each of them
+procedure TTextPosition.InsertText(const Offset: Integer; const Text: string);
+begin
+  const IsLongText = (Length(FUnicode) >= MergedTextThreshold);
+  if (not Assigned(FMergedText)) and IsLongText then
+  begin
+    FMergedText := TMergedText.Create(FUnicode);
+  end;
+
+  if Assigned(FMergedText) then
+  begin
+    FMergedText.Insert(Offset, Text);
+    FIsUnicodeInMergedText := True;
+  end
+  else
+  begin
+    Insert(Text, FUnicode, Offset + 1);
+  end;
 end;
 
 class function TTextPosition.JavaTrim(const Text: string): string;
@@ -628,7 +832,8 @@ end;
 
 function TTextPosition.IsDiacritic: Boolean;
 begin
-  if Length(FUnicode) <> 1 then
+  // A text of one character is never kept as a merged text, so FUnicode is up to date below
+  if UnicodeLength <> 1 then
   begin
     Exit(False);
   end;
@@ -645,7 +850,7 @@ end;
 
 function TTextPosition.ToString: string;
 begin
-  Result := FUnicode;
+  Result := Unicode;
 end;
 
 function TTextPosition.Equals(Obj: TObject): Boolean;

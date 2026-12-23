@@ -68,6 +68,9 @@ const
   MediumBias = 1131;
   LargeBias = 32768;
 
+  // A glyph with an accent has two seac components; a component that is itself a glyph with an accent adds two more
+  MaxSeacComponents = 32;
+
 type
   TCharStringItem = record
     IsCommand: Boolean;
@@ -93,11 +96,37 @@ type
     function ReadInt: Integer;
   end;
 
+  // The work that one glyph may take. The charstring of the glyph and the charstrings of its seac components count against
+  // the same budget, so a glyph takes no more than MaxOperations operations and MaxSeacComponents components, whatever it
+  // is composed of.
+  TCharStringBudget = class
+  private
+    FOperations: Integer;
+    FComponents: Integer;
+    FOpenCharStrings: TList<TBytes>;
+
+  public
+    constructor Create;
+    destructor Destroy; override;
+
+    // Both raise EPdfParseException when the budget is used up
+    procedure CountOperation;
+    procedure CountComponent;
+
+    // A charstring is open while it is interpreted, as the glyph itself or as a component of it. A component with the bytes
+    // of an open charstring would compose the glyph of itself.
+    procedure Open(const CharString: TBytes);
+    procedure CloseLast;
+    function IsOpen(const CharString: TBytes): Boolean;
+  end;
+
   // What the Type 1 and the Type 2 interpreter share: the sequence of numbers and operators that the parser builds
   TCharStringReader = class abstract
   private
     FItems: TList<TCharStringItem>;
-    FOperations: Integer;
+    FBudget: TCharStringBudget;
+    // Nil when the reader counts against the budget of a glyph that another charstring started
+    FOwnedBudget: TCharStringBudget;
     FLog: TPdfLog;
 
   protected
@@ -112,7 +141,9 @@ type
     procedure Warn(const Fmt: string; const Args: array of const);
 
   public
-    constructor Create(const Log: TPdfLog);
+    constructor Create(const Log: TPdfLog); overload;
+    // The reader does not own Budget, which must outlive it
+    constructor Create(const Log: TPdfLog; const Budget: TCharStringBudget); overload;
     destructor Destroy; override;
 
     // Java's float division, which does not raise for a divisor of zero
@@ -159,8 +190,9 @@ type
     function EmitsOperator(const Code: Integer): Boolean;
 
   public
-    constructor Create(const GlobalSubrs, LocalSubrs: TArray<TBytes>; const DefaultWidthX, NominalWidthX: Integer;
-                       const Log: TPdfLog);
+    constructor Create(const GlobalSubrs, LocalSubrs: TArray<TBytes>; const DefaultWidthX, NominalWidthX: Integer; const Log: TPdfLog); overload;
+    // For the charstring of a glyph and of its seac components, which have no width to find
+    constructor Create(const GlobalSubrs, LocalSubrs: TArray<TBytes>; const Log: TPdfLog; const Budget: TCharStringBudget); overload;
     destructor Destroy; override;
 
     function ReadWidth(const CharString: TBytes): Integer;
@@ -189,7 +221,8 @@ type
     function WidthOfFirstSidebearing(out Width: Integer): Boolean;
 
   public
-    constructor Create(const Subrs: TArray<TBytes>; const Log: TPdfLog);
+    constructor Create(const Subrs: TArray<TBytes>; const Log: TPdfLog); overload;
+    constructor Create(const Subrs: TArray<TBytes>; const Log: TPdfLog; const Budget: TCharStringBudget); overload;
 
     function TryReadWidth(const CharString: TBytes; out Width: Integer): Boolean;
     // Reads the whole charstring into Items, with the subroutines and callothersubr expanded. Raises EPdfParseException for a
@@ -267,28 +300,88 @@ begin
   Result := Integer((Cardinal(HighWord) shl 16) or Cardinal(LowWord));
 end;
 
+{ TCharStringBudget }
+
+constructor TCharStringBudget.Create;
+begin
+  inherited Create;
+  FOpenCharStrings := TList<TBytes>.Create;
+end;
+
+destructor TCharStringBudget.Destroy;
+begin
+  FOpenCharStrings.Free;
+  inherited;
+end;
+
+procedure TCharStringBudget.CountOperation;
+begin
+  if FOperations >= MaxOperations then
+  begin
+    raise EPdfParseException.CreateFmt('The charstring has more than %d operations', [MaxOperations]);
+  end;
+  Inc(FOperations);
+end;
+
+procedure TCharStringBudget.CountComponent;
+begin
+  if FComponents >= MaxSeacComponents then
+  begin
+    raise EPdfParseException.CreateFmt('The glyph has more than %d seac components', [MaxSeacComponents]);
+  end;
+  Inc(FComponents);
+end;
+
+procedure TCharStringBudget.Open(const CharString: TBytes);
+begin
+  FOpenCharStrings.Add(CharString);
+end;
+
+procedure TCharStringBudget.CloseLast;
+begin
+  FOpenCharStrings.Delete(FOpenCharStrings.Count - 1);
+end;
+
+function TCharStringBudget.IsOpen(const CharString: TBytes): Boolean;
+begin
+  for var OpenCharString in FOpenCharStrings do
+  begin
+    const HasSameBytes = ((Length(OpenCharString) = Length(CharString)) and
+                          CompareMem(Pointer(OpenCharString), Pointer(CharString), Length(CharString)));
+    if HasSameBytes then
+    begin
+      Exit(True);
+    end;
+  end;
+  Result := False;
+end;
+
 { TCharStringReader }
 
 constructor TCharStringReader.Create(const Log: TPdfLog);
 begin
+  FOwnedBudget := TCharStringBudget.Create;
+  Create(Log, FOwnedBudget);
+end;
+
+constructor TCharStringReader.Create(const Log: TPdfLog; const Budget: TCharStringBudget);
+begin
   inherited Create;
   FItems := TList<TCharStringItem>.Create;
   FLog := Log;
+  FBudget := Budget;
 end;
 
 destructor TCharStringReader.Destroy;
 begin
+  FOwnedBudget.Free;
   FItems.Free;
   inherited;
 end;
 
 procedure TCharStringReader.CountOperation;
 begin
-  Inc(FOperations);
-  if FOperations > MaxOperations then
-  begin
-    raise EPdfParseException.CreateFmt('The charstring has more than %d operations', [MaxOperations]);
-  end;
+  FBudget.CountOperation;
 end;
 
 procedure TCharStringReader.AddNumber(const Value: Double; const IsInteger: Boolean);
@@ -371,14 +464,21 @@ end;
 
 { TType2Reader }
 
-constructor TType2Reader.Create(const GlobalSubrs, LocalSubrs: TArray<TBytes>; const DefaultWidthX, NominalWidthX: Integer;
-                                     const Log: TPdfLog);
+constructor TType2Reader.Create(const GlobalSubrs, LocalSubrs: TArray<TBytes>; const DefaultWidthX, NominalWidthX: Integer; const Log: TPdfLog);
 begin
   inherited Create(Log);
   FGlobalSubrs := GlobalSubrs;
   FLocalSubrs := LocalSubrs;
   FDefaultWidthX := DefaultWidthX;
   FNominalWidthX := NominalWidthX;
+  FPending := TList<Double>.Create;
+end;
+
+constructor TType2Reader.Create(const GlobalSubrs, LocalSubrs: TArray<TBytes>; const Log: TPdfLog; const Budget: TCharStringBudget);
+begin
+  inherited Create(Log, Budget);
+  FGlobalSubrs := GlobalSubrs;
+  FLocalSubrs := LocalSubrs;
   FPending := TList<Double>.Create;
 end;
 
@@ -728,6 +828,12 @@ end;
 constructor TType1Reader.Create(const Subrs: TArray<TBytes>; const Log: TPdfLog);
 begin
   inherited Create(Log);
+  FSubrs := Subrs;
+end;
+
+constructor TType1Reader.Create(const Subrs: TArray<TBytes>; const Log: TPdfLog; const Budget: TCharStringBudget);
+begin
+  inherited Create(Log, Budget);
   FSubrs := Subrs;
 end;
 

@@ -176,6 +176,9 @@ type
     procedure TestToUnicodeBudgetIsPerDocument;
 
     [Test]
+    procedure TestToUnicodeBudgetCountsTheCharactersOfATarget;
+
+    [Test]
     procedure TestToUnicodeBudgetDoesNotChargePredefinedCMaps;
   end;
 
@@ -742,6 +745,21 @@ begin
   Assert.AreEqual('<none>', UnicodeOf(SecondFont, 1), 'the second CMap takes the total over the budget');
   Assert.AreEqual('<none>', UnicodeOf(ThirdFont, 1), 'once the budget is gone no ToUnicode CMap is read');
   Assert.AreEqual(1, CountMessages(IntToStr(Ord(TPdfLogLevel.Warning))), 'the budget is exceeded once and logged once');
+  Assert.IsTrue(FContext.IsToUnicodeBudgetExhausted);
+end;
+
+procedure TFontBaseTests.TestToUnicodeBudgetCountsTheCharactersOfATarget;
+begin
+  var Options := TPdfLoadOptions.Default;
+  Options.MaxToUnicodeMappings := 3;
+  CreateContext(Options);
+  const Fitting = NewFontDictionary('One');
+  const TooLong = NewFontDictionary('Two');
+  AddToUnicodeStream(Fitting, '1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <01> <00410042> endbfchar');
+  AddToUnicodeStream(TooLong, '1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <01> <00430044> endbfchar');
+
+  Assert.AreEqual('AB', UnicodeOf(NewFont(Fitting), 1), 'one mapping of two characters fits in the budget of three');
+  Assert.AreEqual('<none>', UnicodeOf(NewFont(TooLong), 1), 'two more characters take the total over the budget');
   Assert.IsTrue(FContext.IsToUnicodeBudgetExhausted);
 end;
 

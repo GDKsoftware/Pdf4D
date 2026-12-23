@@ -8,6 +8,7 @@ uses
   System.SysUtils,
   DUnitX.TestFramework,
   Pdf4D.Model.AcroForm,
+  Pdf4D.Model.Field,
   Pdf4D.Model.Tests.Support,
   Pdf4D.Tests.PdfBuilder;
 
@@ -20,6 +21,12 @@ type
 
     function OpenForm(const Builder: TTestPdfBuilder): TPDAcroForm;
     function NewFormBuilder(const FormExtra: string): TTestPdfBuilder;
+    // A form of Levels non terminal fields below each other (the objects from FirstChainObject on) that each list the
+    // next one twice as a kid, with a text field at the end
+    function CreateDoubledChainBuilder(const Levels: Integer): TTestPdfBuilder;
+    function CreateRootsBuilder(const RootCount: Integer): TTestPdfBuilder;
+    // The fields that a walk over Children meets, counted up to Ceiling
+    class function CountFieldsBelow(const Roots: TArray<TPDField>; const Ceiling: Integer): Integer; static;
 
   public
     [Setup]
@@ -93,6 +100,23 @@ type
 
     [Test]
     procedure TestRepeatedRootIsListedAgainButNotExpandedAgain;
+
+    [Test]
+    procedure TestKidListedTwiceIsOneChild;
+
+    [Test]
+    procedure TestKidOfTwoFieldsIsAChildOfTheFirst;
+
+    [Test]
+    procedure TestRepeatedRootHasNoChildrenOfItsOwn;
+
+    [Test]
+    [TestCase('AtTheLimit', '10,10,False')]
+    [TestCase('OverTheLimit', '25,10,True')]
+    procedure TestFieldsOfAFormAreLimited(const RootCount: Integer; const ExpectedCount: Integer; const ExpectsLogLine: Boolean);
+
+    [Test]
+    procedure TestKidsBeyondTheFieldLimitAreLeftOut;
   end;
 
 implementation
@@ -100,9 +124,14 @@ implementation
 uses
   System.Classes,
   System.Diagnostics,
+  System.Generics.Collections,
   Pdf4D.Common.Defines,
-  Pdf4D.Model.Document,
-  Pdf4D.Model.Field;
+  Pdf4D.Model.Document;
+
+const
+  FirstChainObject = 20;
+  RepeatedFieldLogLine = 'listed more than once';
+  FieldLimitLogLine = 'fields, the others are left out';
 
 { TFieldTests }
 
@@ -124,6 +153,70 @@ begin
   except
     Result.Free;
     raise;
+  end;
+end;
+
+function TFieldTests.CreateDoubledChainBuilder(const Levels: Integer): TTestPdfBuilder;
+begin
+  Result := NewFormBuilder(Format('/Fields [%d 0 R]', [FirstChainObject]));
+  try
+    for var Level := 0 to Levels - 1 do
+    begin
+      const Next = FirstChainObject + Level + 1;
+      Result.AddObject(FirstChainObject + Level, Format('<< /T (n) /Kids [%d 0 R %d 0 R] >>', [Next, Next]));
+    end;
+    Result.AddObject(FirstChainObject + Levels, '<< /T (end) /FT /Tx >>');
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+function TFieldTests.CreateRootsBuilder(const RootCount: Integer): TTestPdfBuilder;
+begin
+  const Roots = TStringBuilder.Create;
+  try
+    for var Index := 0 to RootCount - 1 do
+    begin
+      Roots.Append(FirstChainObject + Index).Append(' 0 R ');
+    end;
+
+    Result := NewFormBuilder(Format('/Fields [%s]', [Roots.ToString]));
+    try
+      for var Index := 0 to RootCount - 1 do
+      begin
+        Result.AddObject(FirstChainObject + Index, Format('<< /T (f%d) /FT /Tx >>', [Index]));
+      end;
+    except
+      Result.Free;
+      raise;
+    end;
+  finally
+    Roots.Free;
+  end;
+end;
+
+class function TFieldTests.CountFieldsBelow(const Roots: TArray<TPDField>; const Ceiling: Integer): Integer;
+begin
+  Result := 0;
+  const Pending = TStack<TPDField>.Create;
+  try
+    for var Root in Roots do
+    begin
+      Pending.Push(Root);
+    end;
+
+    while (Pending.Count > 0) and (Result < Ceiling) do
+    begin
+      Inc(Result);
+      const Field = Pending.Pop;
+      for var Child in Field.Children do
+      begin
+        Pending.Push(Child);
+      end;
+    end;
+  finally
+    Pending.Free;
   end;
 end;
 
@@ -565,6 +658,135 @@ begin
   finally
     Kids.Free;
     Roots.Free;
+  end;
+end;
+
+procedure TFieldTests.TestKidListedTwiceIsOneChild;
+begin
+  // Every level that lists its kid twice would double the fields: 4095 of them for these levels
+  const Levels = 11;
+  const Ceiling = 1000;
+  const Builder = CreateDoubledChainBuilder(Levels);
+  try
+    const Form = OpenForm(Builder);
+
+    const Count = CountFieldsBelow(Form.Fields, Ceiling);
+
+    Assert.AreEqual<Integer>(Levels + 1, Count);
+    Assert.AreEqual<Integer>(Levels + 1, Length(Form.GetFieldTree));
+    Assert.IsTrue(FDocuments.HasLogLine(RepeatedFieldLogLine));
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TFieldTests.TestKidOfTwoFieldsIsAChildOfTheFirst;
+begin
+  const Builder = NewFormBuilder('/Fields [4 0 R 5 0 R]');
+  try
+    Builder.AddObject(4, '<< /T (a) /Kids [6 0 R] >>');
+    Builder.AddObject(5, '<< /T (b) /Kids [6 0 R 7 0 R] >>');
+    Builder.AddObject(6, '<< /T (shared) /FT /Tx >>');
+    Builder.AddObject(7, '<< /T (own) /FT /Tx >>');
+    const Roots = OpenForm(Builder).Fields;
+
+    const ChildrenOfFirst = Roots[0].Children;
+    const ChildrenOfSecond = Roots[1].Children;
+
+    Assert.AreEqual<Integer>(1, Length(ChildrenOfFirst));
+    Assert.AreEqual('a.shared', ChildrenOfFirst[0].FullyQualifiedName);
+    Assert.AreEqual<Integer>(1, Length(ChildrenOfSecond));
+    Assert.AreEqual('b.own', ChildrenOfSecond[0].FullyQualifiedName);
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TFieldTests.TestRepeatedRootHasNoChildrenOfItsOwn;
+begin
+  const RootCount = 3000;
+  const KidCount = 500;
+  const Roots = TStringBuilder.Create;
+  const Kids = TStringBuilder.Create;
+  try
+    for var Index := 1 to RootCount do
+    begin
+      Roots.Append('4 0 R ');
+    end;
+    for var Index := 1 to KidCount do
+    begin
+      Kids.Append(FirstChainObject + Index).Append(' 0 R ');
+    end;
+
+    const Builder = NewFormBuilder(Format('/Fields [%s]', [Roots.ToString]));
+    try
+      Builder.AddObject(4, Format('<< /T (a) /Kids [%s] >>', [Kids.ToString]));
+      for var Index := 1 to KidCount do
+      begin
+        Builder.AddObject(FirstChainObject + Index, '<< /T (k) /FT /Tx /Parent 4 0 R >>');
+      end;
+      const Fields = OpenForm(Builder).Fields;
+
+      const Watch = TStopwatch.StartNew;
+      const Count = CountFieldsBelow(Fields, RootCount * KidCount);
+
+      Assert.AreEqual<Integer>(RootCount + KidCount, Count);
+      Assert.AreEqual<Integer>(KidCount, Length(Fields[0].Children));
+      Assert.AreEqual<Integer>(0, Length(Fields[1].Children));
+      Assert.IsTrue(Watch.ElapsedMilliseconds < 5000, 'The walk took too long');
+    finally
+      Builder.Free;
+    end;
+  finally
+    Kids.Free;
+    Roots.Free;
+  end;
+end;
+
+procedure TFieldTests.TestFieldsOfAFormAreLimited(const RootCount: Integer; const ExpectedCount: Integer; const ExpectsLogLine: Boolean);
+begin
+  const Builder = CreateRootsBuilder(RootCount);
+  TPDFieldPool.FieldLimit := 10;
+  try
+    const Fields = OpenForm(Builder).Fields;
+
+    Assert.AreEqual<Integer>(ExpectedCount, Length(Fields));
+    Assert.AreEqual('f0', Fields[0].FullyQualifiedName);
+    Assert.AreEqual(ExpectsLogLine, FDocuments.HasLogLine(FieldLimitLogLine));
+  finally
+    TPDFieldPool.FieldLimit := 0;
+    Builder.Free;
+  end;
+end;
+
+procedure TFieldTests.TestKidsBeyondTheFieldLimitAreLeftOut;
+begin
+  const Builder = NewFormBuilder('/Fields [4 0 R]');
+  TPDFieldPool.FieldLimit := 3;
+  try
+    Builder.AddObject(4, '<< /T (a) /Kids [5 0 R 6 0 R 7 0 R 8 0 R] >>');
+    for var Kid := 5 to 8 do
+    begin
+      Builder.AddObject(Kid, Format('<< /T (k%d) /FT /Tx >>', [Kid]));
+    end;
+    const Form = OpenForm(Builder);
+
+    const Tree = Form.GetFieldTree;
+
+    Assert.AreEqual<Integer>(3, Length(Tree));
+    Assert.AreEqual('a.k6', Tree[2].FullyQualifiedName);
+    var LimitLines := 0;
+    for var Line in FDocuments.LogLines do
+    begin
+      if Line.Contains(FieldLimitLogLine) then
+      begin
+        Inc(LimitLines);
+      end;
+    end;
+    Assert.AreEqual<Integer>(1, LimitLines, 'one log line for the form');
+  finally
+    TPDFieldPool.FieldLimit := 0;
+    Builder.Free;
   end;
 end;
 

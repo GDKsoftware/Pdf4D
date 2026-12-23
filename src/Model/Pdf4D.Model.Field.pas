@@ -25,12 +25,29 @@ type
   TPDField = class;
 
   // Owns the fields of one form and holds what they share: the dictionary of the form, where the inheritance of
-  // attributes ends, and the log.
+  // attributes ends, and the log. It also knows which dictionaries are a field already, so that a dictionary is a kid
+  // only once, and it takes no more than FieldLimit fields.
   TPDFieldPool = class
   private
     FFormDictionary: TCosDictionary;
     FLog: TPdfLog;
     FFields: TObjectList<TPDField>;
+    // By identity of the dictionary: the first field that was made of it
+    FFirstFields: TDictionary<TCosDictionary, TPDField>;
+    FHasLoggedRepeatedField: Boolean;
+    FHasLoggedFieldLimit: Boolean;
+
+{$IFDEF PDF4D_TESTS}
+    class var FFieldLimitOverride: Integer;
+{$ENDIF}
+
+    class function GetFieldLimit: Integer; static;
+
+    function IsFull: Boolean;
+    function HasField(const Dictionary: TCosDictionary): Boolean;
+    function IsFirstField(const Field: TPDField): Boolean;
+    procedure LogRepeatedField;
+    procedure LogFieldLimit;
 
   public
     // Neither the dictionary nor the log is owned. Log may be nil.
@@ -38,6 +55,15 @@ type
     destructor Destroy; override;
 
     function Adopt(const Field: TPDField): TPDField;
+
+{$IFDEF PDF4D_TESTS}
+    // The most fields one form takes. Writable only when PDF4D_TESTS is defined (tests): set it to 0 to restore the default
+    // MaxFormFields. It is not thread-safe to change while a form is being read.
+    class property FieldLimit: Integer read GetFieldLimit write FFieldLimitOverride;
+{$ELSE}
+    // The most fields one form takes: MaxFormFields
+    class property FieldLimit: Integer read GetFieldLimit;
+{$ENDIF}
 
     property FormDictionary: TCosDictionary read FFormDictionary;
     property Log: TPdfLog read FLog;
@@ -86,8 +112,8 @@ type
   public
     destructor Destroy; override;
 
-    // Port of PDFieldFactory.createField. False when the dictionary is no field (PDFBox gives null). The pool owns the
-    // new field. Parent is nil for a field of the form itself.
+    // Port of PDFieldFactory.createField. False when the dictionary is no field (PDFBox gives null) and when the form has
+    // TPDFieldPool.FieldLimit fields already. The pool owns the new field. Parent is nil for a field of the form itself.
     class function TryCreate(const Pool: TPDFieldPool; const Dictionary: TCosDictionary; const Parent: TPDField; out Field: TPDField): Boolean; static;
 
     // Port of PDField.getFullyQualifiedName: the partial names of the field and its parents joined with a dot. False when
@@ -128,7 +154,10 @@ type
     property AlternateName: string read GetAlternateName;
     // Port of getFieldFlags: /Ff, for a terminal field inherited from its parents, for a non terminal field its own
     property Flags: Integer read GetFlags;
-    // The fields below a non terminal field (empty for the other kinds), created once. A kid that is no field is left out.
+    // The fields below a non terminal field (empty for the other kinds), created once. A kid that is no field is left out,
+    // and so is a kid whose dictionary is a field of the form already (PDFBox makes a field for every time it is met): a
+    // dictionary that several fields or one field several times list as a kid is a child of the first of them that is asked
+    // for its children, and a field of the form that repeats an earlier one has no children.
     property Children: TArray<TPDField> read GetChildren;
     property Parent: TPDField read FParent;
     property Depth: Integer read FDepth;
@@ -138,6 +167,9 @@ type
 const
   // The longest chain of fields (and of /Parent entries) that is followed. Real forms are a few levels deep.
   MaxFieldDepth = 256;
+  // The most fields that are made for one form; what the form holds beyond them is left out. Real forms have up to a
+  // few thousand.
+  MaxFormFields = 100000;
 
 implementation
 
@@ -165,18 +197,68 @@ begin
   FFormDictionary := FormDictionary;
   FLog := Log;
   FFields := TObjectList<TPDField>.Create(True);
+  FFirstFields := TDictionary<TCosDictionary, TPDField>.Create;
 end;
 
 destructor TPDFieldPool.Destroy;
 begin
+  FFirstFields.Free;
   FFields.Free;
   inherited;
+end;
+
+class function TPDFieldPool.GetFieldLimit: Integer;
+begin
+{$IFDEF PDF4D_TESTS}
+  if FFieldLimitOverride > 0 then
+  begin
+    Result := FFieldLimitOverride;
+    Exit;
+  end;
+
+{$ENDIF}
+  Result := MaxFormFields;
 end;
 
 function TPDFieldPool.Adopt(const Field: TPDField): TPDField;
 begin
   FFields.Add(Field);
+  FFirstFields.TryAdd(Field.CosObject, Field);
   Result := Field;
+end;
+
+function TPDFieldPool.IsFull: Boolean;
+begin
+  Result := (FFields.Count >= FieldLimit);
+end;
+
+function TPDFieldPool.HasField(const Dictionary: TCosDictionary): Boolean;
+begin
+  Result := FFirstFields.ContainsKey(Dictionary);
+end;
+
+function TPDFieldPool.IsFirstField(const Field: TPDField): Boolean;
+begin
+  var First: TPDField;
+  Result := (FFirstFields.TryGetValue(Field.CosObject, First) and (First = Field));
+end;
+
+procedure TPDFieldPool.LogRepeatedField;
+begin
+  if Assigned(FLog) and not FHasLoggedRepeatedField then
+  begin
+    FLog.Warning('A field of the form is listed more than once, it is read only the first time');
+  end;
+  FHasLoggedRepeatedField := True;
+end;
+
+procedure TPDFieldPool.LogFieldLimit;
+begin
+  if Assigned(FLog) and not FHasLoggedFieldLimit then
+  begin
+    FLog.Warning('The form has more than %d fields, the others are left out', [FieldLimit]);
+  end;
+  FHasLoggedFieldLimit := True;
 end;
 
 { TPDField }
@@ -216,6 +298,12 @@ begin
     begin
       Exit(False);
     end;
+  end;
+
+  if Pool.IsFull then
+  begin
+    Pool.LogFieldLimit;
+    Exit(False);
   end;
 
   Field := Pool.Adopt(TPDField.Create(Pool, Dictionary, Parent, Kind));
@@ -347,6 +435,13 @@ begin
     Exit;
   end;
 
+  // The kids of a dictionary are below the first field that was made of it. Without this a form that lists one field
+  // many times would look at all its kids again for each of them.
+  if not FPool.IsFirstField(Self) then
+  begin
+    Exit;
+  end;
+
   var Kids: TCosArray;
   if not FDictionary.TryGetCosArray(TCosNames.Kids, Kids) then
   begin
@@ -369,6 +464,14 @@ begin
         begin
           FPool.Log.Warning('Child field is same object as parent');
         end;
+        Continue;
+      end;
+
+      // A field object belongs to one place in the tree. A dictionary that is met again would get its whole subtree
+      // again, which doubles the fields with every level that repeats a kid.
+      if FPool.HasField(TCosDictionary(Kid)) then
+      begin
+        FPool.LogRepeatedField;
         Continue;
       end;
 

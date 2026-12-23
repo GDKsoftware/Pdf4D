@@ -42,7 +42,7 @@ constructor Create(const Limits: TPdfNativeLimits); overload;
 
 [Pdf4D.Render.Native.Backend.pas:23](../../../../src/Render/Native/Pdf4D.Render.Native.Backend.pas#L23), [Pdf4D.Render.Native.Backend.pas:25](../../../../src/Render/Native/Pdf4D.Render.Native.Backend.pas#L25)
 
-Creates the backend. Without an argument it takes `TPdfNativeLimits.Default`; with `Limits` it raises `EArgumentOutOfRangeException` when `MaxPathVerbs` or `MaxEdgeWork` is below 1.
+Creates the backend. Without an argument it takes `TPdfNativeLimits.Default`; with `Limits` it raises `EArgumentOutOfRangeException` when `MaxPathVerbs`, `MaxEdgeWork` or `MaxMeasureSegments` is below 1.
 
 ### Methods
 

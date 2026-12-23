@@ -101,7 +101,7 @@ Implements `IPdfDocumentHandle`. It owns the model document and, when the docume
 constructor Create(const Document: TPDDocument; const OwnedStream: TStream);
 ```
 
-[Pdf4D.Api.DocumentHandle.pas:74](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L74)
+[Pdf4D.Api.DocumentHandle.pas:80](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L80)
 
 Creates the handle and takes ownership of `Document` and `OwnedStream`. `OwnedStream` may be nil, for a stream that the caller owns.
 
@@ -113,7 +113,7 @@ Creates the handle and takes ownership of `Document` and `OwnedStream`. `OwnedSt
 destructor Destroy; override;
 ```
 
-[Pdf4D.Api.DocumentHandle.pas:75](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L75)
+[Pdf4D.Api.DocumentHandle.pas:81](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L81)
 
 Frees the document first and then the owned stream.
 
@@ -125,7 +125,7 @@ Frees the document first and then the owned stream.
 function Document: TPDDocument;
 ```
 
-[Pdf4D.Api.DocumentHandle.pas:77](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L77)
+[Pdf4D.Api.DocumentHandle.pas:83](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L83)
 
 Returns the model document that the handle owns.
 
@@ -135,7 +135,7 @@ Returns the model document that the handle owns.
 function Log: TPdfLog;
 ```
 
-[Pdf4D.Api.DocumentHandle.pas:78](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L78)
+[Pdf4D.Api.DocumentHandle.pas:84](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L84)
 
 Returns the log of the COS document.
 
@@ -145,7 +145,7 @@ Returns the log of the COS document.
 function PageLabel(const Index: Integer): string;
 ```
 
-[Pdf4D.Api.DocumentHandle.pas:79](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L79)
+[Pdf4D.Api.DocumentHandle.pas:85](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L85)
 
 Returns the label of the page at the 0-based `Index`, building all labels on the first call. Returns an empty string without labels or for an `Index` outside them; an `EPdfException` while building the labels is logged and gives no labels.
 
@@ -155,7 +155,7 @@ Returns the label of the page at the 0-based `Index`, building all labels on the
 procedure WriteText(const Writer: TTextWriter; const Options: TPdfTextOptions);
 ```
 
-[Pdf4D.Api.DocumentHandle.pas:80](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L80)
+[Pdf4D.Api.DocumentHandle.pas:86](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L86)
 
 Writes the extracted text through a `TPdfGuardedWriter` to `Writer`. Raises `EArgumentNilException` for a nil `Writer`, re-raises an exception of `Writer` as it was, and turns input failures such as `EOutOfMemory` into `EPdfParseException`.
 
@@ -165,7 +165,7 @@ Writes the extracted text through a `TPdfGuardedWriter` to `Writer`. Raises `EAr
 function ExtractPositioned(const Options: TPdfTextOptions): TPdfPositionedText;
 ```
 
-[Pdf4D.Api.DocumentHandle.pas:81](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L81)
+[Pdf4D.Api.DocumentHandle.pas:87](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L87)
 
 Returns the positioned text for `Options`; the caller owns the result. Input failures that are no `EPdfException` are raised as `EPdfParseException`. Raises `EArgumentException` for a bookmark in `Options` that does not belong to this document.
 
@@ -175,6 +175,6 @@ Returns the positioned text for `Options`; the caller owns the result. Input fai
 function ReadLinks(const Page: TPDPage; const PageIndex: Integer): TArray<TPdfLink>;
 ```
 
-[Pdf4D.Api.DocumentHandle.pas:82](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L82)
+[Pdf4D.Api.DocumentHandle.pas:88](../../../src/Api/Pdf4D.Api.DocumentHandle.pas#L88)
 
-Returns the `/Link` annotations of `Page` that point to a page of the document, a URI or another action. Skipped links are logged; input failures that are no `EPdfException` are raised as `EPdfParseException`.
+Returns the `/Link` annotations of `Page` that point to a page of the document, a URI or another action. Skipped links are logged; input failures that are no `EPdfException` are raised as `EPdfParseException`. The quads of a link and of the page are limited, see `TPdfLink.Quads`.

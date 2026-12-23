@@ -12,6 +12,8 @@ uses
   System.SysUtils,
   System.Math,
   DUnitX.TestFramework,
+  Pdf4D.Common.Defines,
+  Pdf4D.Render.Native.Limits,
   Pdf4D.Render.Native.Scalar,
   Pdf4D.Render.Native.Wide,
   Pdf4D.Render.Native.Geometry,
@@ -31,6 +33,8 @@ type
     function ClosedPath: TTsPath;
     function OpenPath: TTsPath;
     function PathHash(const Path: TTsPath): Cardinal;
+    function SeparateLines(const Count: Integer): TTsPath;
+    function IsSegmentLimitRaised(const Path: TTsPath; const Dash: TTsStrokeDash): Boolean;
     procedure AssertRustReference(const Path: TTsPath; const Intervals: TArray<Single>; const Offset, ResScale: Single;
                                   const ExpectedHash: Cardinal);
 
@@ -52,6 +56,23 @@ type
 
     [Test]
     procedure TestDashCountLimitGivesNoPath;
+
+    // A curve far larger than any device is split about a million times to be measured; the limit, lowered here, ends that early
+    [Test]
+    procedure TestCurveOverTheSegmentLimitRaises;
+
+    [Test]
+    procedure TestSegmentLimitCountsTheContoursOfAPathTogether;
+
+    // A segment that adds no length to the contour takes as much work to measure as one that does
+    [Test]
+    procedure TestSegmentLimitCountsSegmentsWithoutLength;
+
+    [Test]
+    procedure TestPathAtTheSegmentLimitIsDashedAsUnderTheDefaultLimit;
+
+    [Test]
+    procedure TestSegmentLimitOfZeroIsTheDefaultLimit;
 
     [Test]
     procedure TestDashedLineSegments;
@@ -160,6 +181,33 @@ begin
   Result := Cardinal(Hash);
 end;
 
+// Count contours of one line each: a line is one segment of the measure
+function TTsDashTests.SeparateLines(const Count: Integer): TTsPath;
+begin
+  var Builder := TTsPathBuilder.New;
+  for var Index := 0 to Count - 1 do
+  begin
+    Builder.MoveTo(0, Index);
+    Builder.LineTo(10, Index);
+  end;
+
+  Assert.IsTrue(Builder.TryFinish(Result), 'The path of separate lines');
+end;
+
+function TTsDashTests.IsSegmentLimitRaised(const Path: TTsPath; const Dash: TTsStrokeDash): Boolean;
+begin
+  Result := False;
+  try
+    var Dashed: TTsPath;
+    Path.TryDash(Dash, 1, Dashed);
+  except
+    on EPdfLimitExceededException do
+    begin
+      Result := True;
+    end;
+  end;
+end;
+
 procedure TTsDashTests.AssertRustReference(const Path: TTsPath; const Intervals: TArray<Single>; const Offset, ResScale: Single;
                                            const ExpectedHash: Cardinal);
 begin
@@ -175,6 +223,8 @@ end;
 
 procedure TTsDashTests.TearDown;
 begin
+  // A lowered limit must not stay on the thread for the tests that follow
+  TTsDashMeasure.SetSegmentLimit(0);
   TTsFloatMode.Leave(FFloatState);
 end;
 
@@ -226,6 +276,73 @@ begin
   var Dashed: TTsPath;
   Assert.IsFalse(LinePath(0, 0, 1E7, 0).TryDash(Dash([1, 1]), 1, Dashed), 'More than 1000000 dashes');
   Assert.IsTrue(LinePath(0, 0, 1E6, 0).TryDash(Dash([1, 1]), 1, Dashed), '500000 dashes');
+end;
+
+procedure TTsDashTests.TestCurveOverTheSegmentLimitRaises;
+begin
+  var Builder := TTsPathBuilder.New;
+  Builder.MoveTo(0, 0);
+  Builder.CubicTo(1E13, 1E13, -1E13, 1E13, 0, 1);
+  var Curve: TTsPath;
+  Assert.IsTrue(Builder.TryFinish(Curve), 'The curve');
+
+  TTsDashMeasure.SetSegmentLimit(1000);
+
+  Assert.IsTrue(IsSegmentLimitRaised(Curve, Dash([1E30, 1E30])), 'A curve that needs about a million segments');
+  Assert.IsFalse(IsSegmentLimitRaised(ClosedPath, Dash([7, 3])), 'A path of curves of a page');
+end;
+
+procedure TTsDashTests.TestSegmentLimitCountsTheContoursOfAPathTogether;
+begin
+  const Lines = SeparateLines(10);
+
+  TTsDashMeasure.SetSegmentLimit(9);
+  Assert.IsTrue(IsSegmentLimitRaised(Lines, Dash([2, 2])), 'Ten segments under a limit of nine');
+
+  TTsDashMeasure.SetSegmentLimit(10);
+  Assert.IsFalse(IsSegmentLimitRaised(Lines, Dash([2, 2])), 'Ten segments under a limit of ten');
+end;
+
+procedure TTsDashTests.TestSegmentLimitCountsSegmentsWithoutLength;
+begin
+  var Builder := TTsPathBuilder.New;
+  Builder.MoveTo(0, 0);
+  Builder.LineTo(10, 0);
+  for var Index := 1 to 9 do
+  begin
+    Builder.LineTo(10, 0);
+  end;
+  var Path: TTsPath;
+  Assert.IsTrue(Builder.TryFinish(Path), 'The path');
+  Assert.AreEqual(11, Path.Len, 'The path keeps the lines without length');
+
+  TTsDashMeasure.SetSegmentLimit(9);
+  Assert.IsTrue(IsSegmentLimitRaised(Path, Dash([2, 2])), 'Ten segments, nine of them without length, under a limit of nine');
+
+  TTsDashMeasure.SetSegmentLimit(10);
+  Assert.IsFalse(IsSegmentLimitRaised(Path, Dash([2, 2])), 'Ten segments, nine of them without length, under a limit of ten');
+end;
+
+procedure TTsDashTests.TestPathAtTheSegmentLimitIsDashedAsUnderTheDefaultLimit;
+begin
+  const Lines = SeparateLines(10);
+  var Expected: TTsPath;
+  Assert.IsTrue(Lines.TryDash(Dash([2, 2]), 1, Expected), 'Under the default limit');
+
+  TTsDashMeasure.SetSegmentLimit(10);
+  var Actual: TTsPath;
+  Assert.IsTrue(Lines.TryDash(Dash([2, 2]), 1, Actual), 'At the limit');
+
+  Assert.AreEqual(60, Actual.Len, 'Three dashes of a move and a line for each of the ten lines');
+  Assert.AreEqual(PathHash(Expected), PathHash(Actual), 'The bits of the dashed path');
+end;
+
+procedure TTsDashTests.TestSegmentLimitOfZeroIsTheDefaultLimit;
+begin
+  TTsDashMeasure.SetSegmentLimit(0);
+
+  Assert.AreEqual(TPdfNativeLimits.Default.MaxMeasureSegments, TTsDashMeasure.SegmentLimit);
+  Assert.AreEqual(1048576, TPdfNativeLimits.Default.MaxMeasureSegments);
 end;
 
 procedure TTsDashTests.TestDashedLineSegments;

@@ -87,6 +87,12 @@ type
 
     [Test]
     procedure TestLinkBoxWithANonFiniteEdgeMatchesNoWord;
+
+    [Test]
+    procedure TestWordUnderManyQuadsIsCollectedOnce;
+
+    [Test]
+    procedure TestWordsOfLinksBeyondTheWordTestLimitAreNotListed;
   end;
 
 implementation
@@ -439,6 +445,72 @@ begin
   finally
     Hits.Free;
     Grid.Free;
+  end;
+end;
+
+procedure TPdfContentAnnotationsTests.TestWordUnderManyQuadsIsCollectedOnce;
+begin
+  const QuadCount = 50;
+  const Words: TArray<TRectF> = [TRectF.Create(0, 0, 10, 10), TRectF.Create(20, 20, 30, 30)];
+  const Grid = TPdfWordGrid.Create(Words);
+  const Hits = TList<Integer>.Create;
+  try
+    var Quad: TPdfCornerQuad;
+    Quad.Corners[0] := TPointF.Create(0, 0);
+    Quad.Corners[1] := TPointF.Create(30, 0);
+    Quad.Corners[2] := TPointF.Create(30, 30);
+    Quad.Corners[3] := TPointF.Create(0, 30);
+    Quad.Bounds := TRectF.Create(0, 0, 30, 30);
+
+    for var Index := 1 to QuadCount do
+    begin
+      Grid.CollectIn(Quad, Hits);
+    end;
+
+    Assert.AreEqual(2, Integer(Hits.Count), 'every word is listed once, however many quads cover it');
+
+    Grid.ForgetCollected(Hits);
+    Hits.Clear;
+    Grid.CollectIn(Quad, Hits);
+
+    Assert.AreEqual(2, Integer(Hits.Count), 'the next link finds the words again');
+  finally
+    Hits.Free;
+    Grid.Free;
+  end;
+end;
+
+procedure TPdfContentAnnotationsTests.TestWordsOfLinksBeyondTheWordTestLimitAreNotListed;
+begin
+  // The page has two words in one grid cell, so every link looks at two words: the second link reaches the limit, the third passes it
+  const LinkCount = 4;
+  const Builder = PageBuilder('/MediaBox [0 0 200 200]', '', 'BT /F1 12 Tf 30 100 Td (Hello) Tj ET BT /F1 12 Tf 30 40 Td (Far) Tj ET',
+                              '10 0 R 11 0 R 12 0 R 13 0 R');
+  TPdfContentLinks.WordTestLimit := 4;
+  try
+    for var Index := 0 to LinkCount - 1 do
+    begin
+      Builder.AddObject(10 + Index, '<< /Type /Annot /Subtype /Link /Rect [0 0 200 200] /A << /S /URI /URI (http://x.example) >> >>');
+    end;
+    const Page = ReadBuilt(Builder, TPdfContentOptions.Default);
+
+    Assert.AreEqual(LinkCount, Integer(Length(Page.Links)), 'every link is listed');
+    Assert.AreEqual(2, Integer(Length(Page.Links[0].WordIndexes)));
+    Assert.AreEqual(2, Integer(Length(Page.Links[1].WordIndexes)), 'a link that reaches the limit keeps its words');
+    Assert.AreEqual(0, Integer(Length(Page.Links[2].WordIndexes)));
+    Assert.AreEqual(0, Integer(Length(Page.Links[3].WordIndexes)));
+    var LogLines := 0;
+    for var Line in FLog do
+    begin
+      if Line.Contains('cover too many words') then
+      begin
+        Inc(LogLines);
+      end;
+    end;
+    Assert.AreEqual(1, LogLines, 'one log line for the page');
+  finally
+    TPdfContentLinks.WordTestLimit := 0;
+    Builder.Free;
   end;
 end;
 

@@ -16,6 +16,10 @@ type
     // anti-aliased walk being a quarter of a pixel row); an upper bound of it is taken before the walk, and a path over it raises
     // EPdfLimitExceededException before it changes a pixel. A clip path over it raises at the draw that builds the clip.
     MaxEdgeWork: Int64;
+    // The segments that the lines and curves of one dashed path may be split into to measure their length (a line is one segment, a curve
+    // as many as its curvature needs at the resolution of the device, at most about a million); a stroke over it raises
+    // EPdfLimitExceededException before it changes a pixel. A segment takes 16 bytes while the path is dashed.
+    MaxMeasureSegments: Integer;
 
     class function Default: TPdfNativeLimits; static;
   end;
@@ -31,6 +35,9 @@ const
   DefaultMaxPathVerbs = 4194304;
 {$ENDIF}
   DefaultMaxEdgeWork = 800000000;
+  // The same on every platform: a dashed path of a million lines stays under it, and so do thousands of curves that span a page at
+  // 600 DPI (about 250 segments each). Measuring up to it takes about 0.2 s and 25 MB.
+  DefaultMaxMeasureSegments = 1048576;
 
 { TPdfNativeLimits }
 
@@ -38,6 +45,7 @@ class function TPdfNativeLimits.Default: TPdfNativeLimits;
 begin
   Result.MaxPathVerbs := DefaultMaxPathVerbs;
   Result.MaxEdgeWork := DefaultMaxEdgeWork;
+  Result.MaxMeasureSegments := DefaultMaxMeasureSegments;
 end;
 
 end.

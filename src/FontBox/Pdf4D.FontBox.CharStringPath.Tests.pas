@@ -49,6 +49,9 @@ type
     function Type2Described(const CharString: TBytes; const LocalSubrs: TArray<TBytes> = nil): string;
     procedure CheckType1ReferencePaths(const FontFile: string);
     procedure CheckCffReferencePaths(const FontFile: string);
+    class function Repeated(const Part: TBytes; const Count: Integer): TBytes; static;
+    class function LineGlyph(const LineCount: Integer): TBytes; static;
+    function HasMessage(const Fragment: string): Boolean;
 
   public
     [Setup]
@@ -128,6 +131,27 @@ type
 
     [Test]
     procedure TestPathOfMissingGlyphIsNotdef;
+
+    [Test]
+    procedure TestType1SeacOfTheGlyphItselfIsRefused;
+
+    [Test]
+    procedure TestType2SeacOfTheGlyphItselfIsRefused;
+
+    [Test]
+    procedure TestSeacOfAnEnclosingGlyphIsRefused;
+
+    [Test]
+    procedure TestSeacComponentsOfOneGlyphAreLimited;
+
+    [Test]
+    procedure TestAsManySeacComponentsAsTheLimitAreComposed;
+
+    [Test]
+    procedure TestSeacComponentsShareTheOperationsOfTheGlyph;
+
+    [Test]
+    procedure TestSeacOfAGlyphWithSeacIsComposed;
   end;
 
 implementation
@@ -135,9 +159,11 @@ implementation
 uses
   System.Types,
   System.IOUtils,
+  System.Diagnostics,
   Pdf4D.FontBox.Cff.Font,
   Pdf4D.FontBox.CharStringPath,
   Pdf4D.FontBox.CharStringReaders,
+  Pdf4D.FontBox.CharStringWidth,
   Pdf4D.FontBox.Cff.Parser,
   Pdf4D.FontBox.Encoding,
   Pdf4D.FontBox.OpenType,
@@ -166,11 +192,15 @@ const
   Div_ = OperatorBase + OperatorEscape + 12;
   Callothersubr = OperatorBase + OperatorEscape + 16;
   Pop = OperatorBase + OperatorEscape + 17;
+  Seac = OperatorBase + OperatorEscape + 6;
   Setcurrentpoint = OperatorBase + OperatorEscape + 33;
   Flex = OperatorBase + OperatorEscape + 35;
   RawByte = 200000;
 
   PathTolerance = 0.01;
+  // Far above what a bounded glyph takes, so that a glyph that is not bounded fails instead of running on
+  SeacTimeLimitMilliseconds = 5000;
+  RepeatedSeacCount = 4;
   // The base of the seac tests at its place and the accent moved by adx and ady. The last MoveTo after each Z is the pen position
   // that FontBox leaves behind a closepath; the move of the accent replaces the one of the base.
   SeacExpected = 'M 10 20 L 60 20 L 60 70 Z M 5 7 L 35 7 L 35 37 Z M 35 37';
@@ -797,6 +827,210 @@ begin
   finally
     Font.Free;
   end;
+end;
+
+class function TCharStringPathTests.Repeated(const Part: TBytes; const Count: Integer): TBytes;
+begin
+  Result := nil;
+  for var Index := 1 to Count do
+  begin
+    Result := Result + Part;
+  end;
+end;
+
+// A Type 1 glyph of one subpath with LineCount lines, three operations each
+class function TCharStringPathTests.LineGlyph(const LineCount: Integer): TBytes;
+begin
+  Result := Encode([0, 500, Hsbw, 10, 20, Rmoveto]) + Repeated(Encode([1, 0, Rlineto]), LineCount) + Encode([Endchar]);
+end;
+
+function TCharStringPathTests.HasMessage(const Fragment: string): Boolean;
+begin
+  Result := False;
+  for var Message in FMessages do
+  begin
+    if Message.Contains(Fragment) then
+    begin
+      Exit(True);
+    end;
+  end;
+end;
+
+procedure TCharStringPathTests.TestType1SeacOfTheGlyphItselfIsRefused;
+begin
+  const CharString = Encode([0, 500, Hsbw]) + Repeated(Encode([0, 0, 0, 65, 65, Seac]), RepeatedSeacCount);
+  var LookupCount := 0;
+  const Lookup: TFunc<string, TBytes> =
+    function(GlyphName: string): TBytes
+    begin
+      Inc(LookupCount);
+      Result := CharString;
+    end;
+
+  const Watch = TStopwatch.StartNew;
+  const Path = TCharStringPath.Type1Path(CharString, nil, Lookup, FLog);
+  try
+    Assert.IsTrue(Path.IsEmpty);
+  finally
+    Path.Free;
+  end;
+
+  Assert.AreEqual(1, LookupCount, 'The glyph stops at the first component that is the glyph itself');
+  Assert.IsTrue(HasMessage('composed of itself'), 'The refusal is logged');
+  Assert.IsTrue(Watch.ElapsedMilliseconds < SeacTimeLimitMilliseconds, 'The glyph took too long');
+end;
+
+// The seac form of endchar: adx ady bchar achar endchar
+procedure TCharStringPathTests.TestType2SeacOfTheGlyphItselfIsRefused;
+begin
+  const CharString = Repeated(Encode([0, 0, 65, 65, Endchar]), RepeatedSeacCount);
+  var LookupCount := 0;
+  const Lookup: TFunc<string, TBytes> =
+    function(GlyphName: string): TBytes
+    begin
+      Inc(LookupCount);
+      Result := CharString;
+    end;
+
+  const Watch = TStopwatch.StartNew;
+  const Path = TCharStringPath.Type2Path(CharString, nil, nil, Lookup, FLog);
+  try
+    Assert.IsTrue(Path.IsEmpty);
+  finally
+    Path.Free;
+  end;
+
+  Assert.AreEqual(1, LookupCount, 'The glyph stops at the first component that is the glyph itself');
+  Assert.IsTrue(HasMessage('composed of itself'), 'The refusal is logged');
+  Assert.IsTrue(Watch.ElapsedMilliseconds < SeacTimeLimitMilliseconds, 'The glyph took too long');
+end;
+
+// The glyph has A as its base, and A has the glyph as its base
+procedure TCharStringPathTests.TestSeacOfAnEnclosingGlyphIsRefused;
+begin
+  const Outer = Encode([0, 500, Hsbw, 0, 0, 0, 65, 66, Seac, Endchar]);
+  const Inner = Encode([0, 500, Hsbw, 0, 0, 0, 67, 66, Seac, Endchar]);
+  var LookupCount := 0;
+  const Lookup: TFunc<string, TBytes> =
+    function(GlyphName: string): TBytes
+    begin
+      Inc(LookupCount);
+      if GlyphName = 'A' then
+      begin
+        Exit(Inner);
+      end;
+      if GlyphName = 'C' then
+      begin
+        Exit(Outer);
+      end;
+      Result := LineGlyph(1);
+    end;
+
+  const Path = TCharStringPath.Type1Path(Outer, nil, Lookup, FLog);
+  try
+    // A stops at its base; the glyph goes on with its own accent
+    Assert.AreEqual('M 10 20 L 11 20', Describe(Path));
+  finally
+    Path.Free;
+  end;
+
+  Assert.AreEqual(3, LookupCount);
+  Assert.IsTrue(HasMessage('composed of itself'), 'The refusal is logged');
+end;
+
+procedure TCharStringPathTests.TestSeacComponentsOfOneGlyphAreLimited;
+begin
+  const SeacCount = MaxSeacComponents;
+  const CharString = Encode([0, 500, Hsbw]) + Repeated(Encode([0, 0, 0, 65, 66, Seac]), SeacCount);
+  const Component = LineGlyph(1);
+  var LookupCount := 0;
+  const Lookup: TFunc<string, TBytes> =
+    function(GlyphName: string): TBytes
+    begin
+      Inc(LookupCount);
+      Result := Component;
+    end;
+
+  const Path = TCharStringPath.Type1Path(CharString, nil, Lookup, FLog);
+  try
+    Assert.AreEqual(MaxSeacComponents * 2, Path.VerbCount, 'Each component that was composed is a move and a line');
+  finally
+    Path.Free;
+  end;
+
+  Assert.AreEqual(MaxSeacComponents + 1, LookupCount, 'The glyph stops at the first component over the limit');
+  Assert.IsTrue(HasMessage('seac components'), 'The limit is logged');
+end;
+
+procedure TCharStringPathTests.TestAsManySeacComponentsAsTheLimitAreComposed;
+begin
+  const SeacCount = MaxSeacComponents div 2;
+  const CharString = Encode([0, 500, Hsbw]) + Repeated(Encode([0, 0, 0, 65, 66, Seac]), SeacCount) + Encode([Endchar]);
+  const Component = LineGlyph(1);
+  const Lookup: TFunc<string, TBytes> =
+    function(GlyphName: string): TBytes
+    begin
+      Result := Component;
+    end;
+
+  const Path = TCharStringPath.Type1Path(CharString, nil, Lookup, FLog);
+  try
+    Assert.AreEqual(MaxSeacComponents * 2, Path.VerbCount, 'Every component is a move and a line');
+  finally
+    Path.Free;
+  end;
+
+  Assert.AreEqual(0, Integer(FMessages.Count));
+end;
+
+// The base and the accent each fit in the operations of one glyph, and together they do not
+procedure TCharStringPathTests.TestSeacComponentsShareTheOperationsOfTheGlyph;
+begin
+  const LinesPerComponent = 13000;
+  const OperationsPerLine = 3;
+  const CharString = Encode([0, 500, Hsbw, 0, 0, 0, 65, 66, Seac, Endchar]);
+  const Component = LineGlyph(LinesPerComponent);
+  Assert.IsTrue(LinesPerComponent * OperationsPerLine < MaxOperations, 'One component fits');
+  const Lookup: TFunc<string, TBytes> =
+    function(GlyphName: string): TBytes
+    begin
+      Result := Component;
+    end;
+
+  const Path = TCharStringPath.Type1Path(CharString, nil, Lookup, FLog);
+  try
+    Assert.IsTrue(Path.VerbCount > LinesPerComponent, 'The base is whole and the accent has started');
+    Assert.IsTrue(Path.VerbCount < MaxOperations div OperationsPerLine, 'The accent stops where the operations of the glyph end');
+  finally
+    Path.Free;
+  end;
+
+  Assert.IsTrue(HasMessage('operations'), 'The limit is logged');
+end;
+
+// The base of the glyph is itself a glyph with an accent
+procedure TCharStringPathTests.TestSeacOfAGlyphWithSeacIsComposed;
+begin
+  const Outer = Encode([0, 500, Hsbw, 0, 0, 0, 65, 66, Seac, Endchar]);
+  const Inner = Encode([0, 500, Hsbw, 0, 0, 0, 67, 68, Seac, Endchar]);
+  const Lookup: TFunc<string, TBytes> =
+    function(GlyphName: string): TBytes
+    begin
+      if GlyphName = 'A' then
+      begin
+        Exit(Inner);
+      end;
+      Result := LineGlyph(1);
+    end;
+
+  const Path = TCharStringPath.Type1Path(Outer, nil, Lookup, FLog);
+  try
+    Assert.AreEqual('M 10 20 L 11 20 M 10 20 L 11 20 M 10 20 L 11 20', Describe(Path));
+  finally
+    Path.Free;
+  end;
+
+  Assert.AreEqual(0, Integer(FMessages.Count));
 end;
 
 end.

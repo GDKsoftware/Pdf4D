@@ -27,6 +27,10 @@ type
     function LoadBuilder(const Builder: TTestPdfBuilder): IPdfDocument;
     // Two pages (objects 3 and 5), the annotations are the objects 20 and up and all on page 0
     function LinksOf(const Annotations: TArray<string>; const CatalogExtra: string = ''): TArray<TPdfLink>;
+    class function BuildQuadPoints(const QuadCount: Integer): string; static;
+    // A link with a /Rect and QuadCount quads in its /QuadPoints
+    class function BuildLinkWithQuads(const QuadCount: Integer): string; static;
+    function CountLogLines(const Fragment: string): Integer;
 
   public
     [Setup]
@@ -72,6 +76,20 @@ type
 
     [Test]
     procedure TestLinksKeepAnnotsOrder;
+
+    [Test]
+    [TestCase('AtTheLimit', '1024,1024,0')]
+    [TestCase('OverTheLimit', '1025,1,1')]
+    procedure TestQuadsOfALinkAreLimited(const QuadCount: Integer; const ExpectedQuads: Integer; const ExpectedLogLines: Integer);
+
+    [Test]
+    procedure TestQuadPointsSharedByManyLinksAreLimitedForEachLink;
+
+    [Test]
+    procedure TestQuadsOfAPageAreLimited;
+
+    [Test]
+    procedure TestQuadsOfAPageAtTheLimitAreKept;
   end;
 
 implementation
@@ -79,6 +97,7 @@ implementation
 uses
   System.Types,
   Pdf4D.Api.Document,
+  Pdf4D.Api.DocumentHandle,
   Pdf4D.Common.Defines,
   Pdf4D.Model.Tests.Support,
   Pdf4D.Tests.ViewerDocuments;
@@ -87,6 +106,9 @@ const
   Tolerance = 0.001;
   FirstAnnotationObject = 20;
   PageFormat = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] %s >>';
+  QuadPointsOfOneQuad = '0 20 60 20 0 0 60 0 ';
+  LinkLimitLogLine = 'quads: its /Rect is used';
+  PageLimitLogLine = 'quads together';
 
 { TApiLinksTests }
 
@@ -292,6 +314,128 @@ begin
   Assert.AreEqual<Integer>(2, Length(Links));
   Assert.AreEqual('first', Links[0].Uri);
   Assert.AreEqual('second', Links[1].Uri);
+end;
+
+class function TApiLinksTests.BuildQuadPoints(const QuadCount: Integer): string;
+begin
+  const Points = TStringBuilder.Create;
+  try
+    for var Index := 1 to QuadCount do
+    begin
+      Points.Append(QuadPointsOfOneQuad);
+    end;
+    Result := Points.ToString;
+  finally
+    Points.Free;
+  end;
+end;
+
+class function TApiLinksTests.BuildLinkWithQuads(const QuadCount: Integer): string;
+begin
+  Result := Format('<< /Type /Annot /Subtype /Link /Rect [100 200 300 400] /A << /S /URI /URI (x) >> /QuadPoints [%s] >>', [BuildQuadPoints(QuadCount)]);
+end;
+
+function TApiLinksTests.CountLogLines(const Fragment: string): Integer;
+begin
+  Result := 0;
+  for var Line in FLogLines do
+  begin
+    if Line.Contains(Fragment) then
+    begin
+      Inc(Result);
+    end;
+  end;
+end;
+
+procedure TApiLinksTests.TestQuadsOfALinkAreLimited(const QuadCount: Integer; const ExpectedQuads: Integer; const ExpectedLogLines: Integer);
+begin
+  const Links = LinksOf([BuildLinkWithQuads(QuadCount)]);
+
+  Assert.AreEqual<Integer>(1, Length(Links));
+  Assert.AreEqual<Integer>(ExpectedQuads, Length(Links[0].Quads));
+  Assert.AreEqual<Integer>(ExpectedLogLines, CountLogLines(LinkLimitLogLine));
+  const IsRectQuad = (ExpectedQuads = 1);
+  if IsRectQuad then
+  begin
+    Assert.AreEqual(Double(100), Double(Links[0].Quads[0].Bounds.Left), Tolerance, 'the quad of the /Rect');
+  end;
+end;
+
+procedure TApiLinksTests.TestQuadPointsSharedByManyLinksAreLimitedForEachLink;
+begin
+  const LinkCount = 200;
+  const SharedQuadCount = 2000;
+  const SharedObject = 9;
+  const Builder = TTestPdfBuilder.Create;
+  try
+    Builder.AddObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    Builder.AddObject(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    Builder.SetRoot(1);
+    Builder.AddObject(SharedObject, Format('[%s]', [BuildQuadPoints(SharedQuadCount)]));
+
+    const References = TStringBuilder.Create;
+    try
+      for var Index := 0 to LinkCount - 1 do
+      begin
+        References.AppendFormat('%d 0 R ', [FirstAnnotationObject + Index]);
+        Builder.AddObject(FirstAnnotationObject + Index,
+                          Format('<< /Type /Annot /Subtype /Link /Rect [100 200 300 400] /A << /S /URI /URI (x) >> /QuadPoints %d 0 R >>', [SharedObject]));
+      end;
+      Builder.AddObject(3, Format(PageFormat, [Format('/Annots [%s]', [References.ToString])]));
+    finally
+      References.Free;
+    end;
+  except
+    Builder.Free;
+    raise;
+  end;
+
+  const Links = LoadBuilder(Builder).Page(0).Links;
+
+  Assert.AreEqual<Integer>(LinkCount, Length(Links));
+  var QuadCount := 0;
+  for var Link in Links do
+  begin
+    Inc(QuadCount, Length(Link.Quads));
+  end;
+  Assert.AreEqual<Integer>(LinkCount, QuadCount, 'every link has the quad of its /Rect');
+end;
+
+procedure TApiLinksTests.TestQuadsOfAPageAreLimited;
+begin
+  TPdfDocumentHandle.LinkQuadsPerPageLimit := 10;
+  try
+    const Links = LinksOf([BuildLinkWithQuads(4), BuildLinkWithQuads(4), BuildLinkWithQuads(4), BuildLinkWithQuads(2), BuildLinkWithQuads(1), BuildLinkWithQuads(3)]);
+
+    Assert.AreEqual<Integer>(6, Length(Links));
+    Assert.AreEqual<Integer>(4, Length(Links[0].Quads));
+    Assert.AreEqual<Integer>(4, Length(Links[1].Quads));
+    Assert.AreEqual<Integer>(1, Length(Links[2].Quads), 'a link that does not fit gets its /Rect');
+    Assert.AreEqual(Double(100), Double(Links[2].Quads[0].Bounds.Left), Tolerance);
+    Assert.AreEqual<Integer>(2, Length(Links[3].Quads), 'a later link that fits keeps its quads');
+    Assert.AreEqual<Integer>(1, Length(Links[4].Quads));
+    Assert.AreEqual(Double(0), Double(Links[4].Quads[0].Bounds.Left), Tolerance, 'a link of one quad keeps it');
+    Assert.AreEqual<Integer>(1, Length(Links[5].Quads));
+    Assert.AreEqual<Integer>(1, CountLogLines(PageLimitLogLine), 'one log line for the page');
+  finally
+    TPdfDocumentHandle.LinkQuadsPerPageLimit := 0;
+  end;
+end;
+
+procedure TApiLinksTests.TestQuadsOfAPageAtTheLimitAreKept;
+begin
+  TPdfDocumentHandle.LinkQuadsPerPageLimit := 10;
+  try
+    const Links = LinksOf([BuildLinkWithQuads(4), BuildLinkWithQuads(4), BuildLinkWithQuads(2)]);
+
+    Assert.AreEqual<Integer>(3, Length(Links));
+    Assert.AreEqual<Integer>(4, Length(Links[0].Quads));
+    Assert.AreEqual<Integer>(4, Length(Links[1].Quads));
+    Assert.AreEqual<Integer>(2, Length(Links[2].Quads));
+    Assert.AreEqual<Integer>(0, CountLogLines(PageLimitLogLine));
+  finally
+    TPdfDocumentHandle.LinkQuadsPerPageLimit := 0;
+  end;
 end;
 
 end.

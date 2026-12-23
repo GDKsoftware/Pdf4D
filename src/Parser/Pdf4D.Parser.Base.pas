@@ -20,6 +20,26 @@ uses
   Pdf4D.IO.RandomAccessRead;
 
 type
+  // The bytes of the file that the objects parsed so far span, held against a limit. The objects of a file do not overlap,
+  // so parsing them spans every byte about once. Objects that lie inside each other, each one running on to the end of
+  // the data, span the file once per object: the limit stops that.
+  TParsedBytesBudget = class
+  private
+    FLimit: Int64;
+    FUsed: Int64;
+
+  public
+    constructor Create(const Limit: Int64);
+
+    // Raises EPdfLimitExceededException when the objects parsed before span more than the limit. An object that is being
+    // parsed is not cut off, so the bytes spanned stay below the limit plus the size of the file.
+    procedure Guard;
+    procedure Add(const ByteCount: Int64);
+
+    property Limit: Int64 read FLimit;
+    property Used: Int64 read FUsed;
+  end;
+
   // Turns bytes into direct COS objects. Every object a Parse method returns belongs to the caller, except a
   // TCosObject: that is a proxy of the document. On an error all partly built containers are freed again.
   TBaseParser = class
@@ -80,6 +100,7 @@ type
 
     function SkipLinebreakAfter(const First: Integer): Boolean;
     function ReadStringNumber: string;
+    function TryReadNumberUpTo(const Maximum: Int64): Boolean;
     procedure RaiseExpectedNumber(const What, Digits: string);
 
   protected
@@ -117,6 +138,9 @@ type
     function ReadInt: Integer;
     function ReadObjectNumber: Int64;
     function ReadGenerationNumber: Integer;
+    // True when an object number and a generation number follow that ReadObjectNumber and ReadGenerationNumber accept.
+    // Raises nothing: for a search that looks at many places where no object starts.
+    function TryReadObjectNumbers: Boolean;
     procedure ReadExpectedString(const Expected: string);
     procedure ReadExpectedChar(const Expected: Char);
     function ReadString: string;
@@ -149,6 +173,32 @@ const
   FalseKeyword = 'false';
   StreamTail = 'tream';
   ObjTail = 'bj';
+
+{ TParsedBytesBudget }
+
+constructor TParsedBytesBudget.Create(const Limit: Int64);
+begin
+  inherited Create;
+  FLimit := Limit;
+end;
+
+procedure TParsedBytesBudget.Guard;
+begin
+  const IsOverTheLimit = (FUsed > FLimit);
+  if IsOverTheLimit then
+  begin
+    raise EPdfLimitExceededException.CreateFmt('The objects read from the file span more than %d bytes', [FLimit]);
+  end;
+end;
+
+procedure TParsedBytesBudget.Add(const ByteCount: Int64);
+begin
+  const IsCountable = ((ByteCount > 0) and (ByteCount <= High(Int64) - FUsed));
+  if IsCountable then
+  begin
+    Inc(FUsed, ByteCount);
+  end;
+end;
 
 { TBaseParser }
 
@@ -1303,6 +1353,38 @@ begin
   begin
     raise EPdfParseException.CreateFmt('Generation Number ''%d'' has more than 5 digits', [Result]);
   end;
+end;
+
+function TBaseParser.TryReadObjectNumbers: Boolean;
+begin
+  SkipSpaces;
+  Result := TryReadNumberUpTo(ObjectNumberThreshold - 1);
+  if Result then
+  begin
+    SkipSpaces;
+    Result := TryReadNumberUpTo(GenerationNumberThreshold);
+  end;
+end;
+
+// The digits at the position, like ReadStringNumber reads them: True for 1 to MaxLongDigits digits whose value is at
+// most Maximum. A value above Maximum stays at Maximum + 1, so that no number of digits overflows.
+function TBaseParser.TryReadNumberUpTo(const Maximum: Int64): Boolean;
+begin
+  var Value: Int64 := 0;
+  var DigitCount: Int64 := 0;
+  var NextByte := FSource.Read;
+  while IsDigit(NextByte) do
+  begin
+    Inc(DigitCount);
+    Value := Min((Value * 10) + (NextByte - Ord('0')), Maximum + 1);
+    NextByte := FSource.Read;
+  end;
+
+  if NextByte <> -1 then
+  begin
+    FSource.Rewind(1);
+  end;
+  Result := ((DigitCount >= 1) and (DigitCount <= MaxLongDigits) and (Value <= Maximum));
 end;
 
 // The digits of a token for ReadInt and ReadLong: any non digit ends it

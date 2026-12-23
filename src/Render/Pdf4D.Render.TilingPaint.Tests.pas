@@ -24,6 +24,10 @@ type
   private
     const RedDot = '1 0 0 rg 0 0 5 5 re f';
     const ChainLength = 12;
+    const MaskGroupObject = TPatternDocuments.FirstPatternObject + 2;
+    // One more paint than this in the cache pushes the oldest one out (MaxCachedPaints of the factory)
+    const CachedPaintCount = 16;
+    const CellEdge = 10;
 
   private
     FDocuments: TPatternDocuments;
@@ -37,6 +41,12 @@ type
     function FillCount: Integer;
     // The number of cells that lie inside each other: the first layer of the device, the first layer of that one, and so on
     function NestedCellDepth: Integer;
+    // Draws PaintedContent with the coloured pattern /P1 under a soft mask whose group makes MaskPaintCount other paints first
+    procedure RenderUnderSoftMask(const PaintedContent: string; const MaskPaintCount: Integer);
+    function MaskGroupContent(const PaintCount: Integer): string;
+    // The one call on the page that paints with the cell of a pattern
+    function PatternPaintCall(const Kind: TRecordedCallKind): TRecordedCall;
+    procedure AssertPaintedWithWholeCell(const Call: TRecordedCall);
 
   public
     [Setup]
@@ -74,6 +84,18 @@ type
 
     [Test]
     procedure TestColoredPaintIsMadeOnceForManyFills;
+
+    [Test]
+    procedure TestFillKeepsItsCellWhenTheSoftMaskFillsTheCache;
+
+    [Test]
+    procedure TestStrokeKeepsItsCellWhenTheSoftMaskFillsTheCache;
+
+    [Test]
+    procedure TestGlyphKeepsItsCellWhenTheSoftMaskFillsTheCache;
+
+    [Test]
+    procedure TestFillKeepsItsCellWhenTheSoftMaskLeavesRoomInTheCache;
   end;
 
 implementation
@@ -85,6 +107,10 @@ uses
 
 const
   UncoloredSpace = '/ColorSpace << /CsU [/Pattern /DeviceRGB] >>';
+  UncoloredGraySpace = '/ColorSpace << /CsU [/Pattern /DeviceGray] >>';
+  HelveticaFont = '/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>';
+  MaskedFill = '/GsMask gs /Pattern cs /P1 scn 0 0 100 100 re f';
+  TilingPatternEntries = '/Type /Pattern /PatternType 1 %s';
 
 { TTilingPaintTests }
 
@@ -146,6 +172,71 @@ begin
     Inc(Result);
     Device := Device.Layers[0];
   end;
+end;
+
+procedure TTilingPaintTests.RenderUnderSoftMask(const PaintedContent: string; const MaskPaintCount: Integer);
+begin
+  const PatternNames = Format('/Pattern << /P1 %d 0 R /P2 %d 0 R >>', [TPatternDocuments.FirstPatternObject, TPatternDocuments.FirstPatternObject + 1]);
+  const MaskState = Format('/ExtGState << /GsMask << /Type /ExtGState /SMask << /Type /Mask /S /Luminosity /G %d 0 R >> >> >>', [MaskGroupObject]);
+  const PageResources = Format('%s %s %s', [PatternNames, MaskState, HelveticaFont]);
+  const GroupEntries = Format('/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Group << /S /Transparency /CS /DeviceGray >> /Resources << %s %s >>',
+                              [UncoloredGraySpace, PatternNames]);
+  const ColoredCell = TTilingSource.Square(1, '10', RedDot);
+  const UncoloredCell = TTilingSource.Square(2, '10', '0 0 5 5 re f');
+
+  const Builder = TGraphicsDocuments.NewBuilder(TEncoding.ASCII.GetBytes(PaintedContent), PageResources);
+  try
+    const ColoredContent = TEncoding.ASCII.GetBytes(ColoredCell.Content);
+    const UncoloredContent = TEncoding.ASCII.GetBytes(UncoloredCell.Content);
+    const GroupContent = TEncoding.ASCII.GetBytes(MaskGroupContent(MaskPaintCount));
+    Builder.AddStreamObject(TPatternDocuments.FirstPatternObject, Format(TilingPatternEntries, [ColoredCell.Entries]), ColoredContent);
+    Builder.AddStreamObject(TPatternDocuments.FirstPatternObject + 1, Format(TilingPatternEntries, [UncoloredCell.Entries]), UncoloredContent);
+    Builder.AddStreamObject(MaskGroupObject, GroupEntries, GroupContent);
+    FDocument := FDocuments.Open(Builder);
+  finally
+    Builder.Free;
+  end;
+  FRenderer := TPdfRenderer.Create(FDocument, TRecordingBackend.Create);
+
+  const Status = FRenderer.RenderPage(0, FDeviceReference, TPdfRenderParams.Create(1));
+
+  Assert.AreEqual(TPdfRenderStatus.Completed, Status);
+end;
+
+// Every grey value is a paint of its own in the cache
+function TTilingPaintTests.MaskGroupContent(const PaintCount: Integer): string;
+begin
+  Result := '1 g 0 0 200 200 re f';
+  for var Index := 1 to PaintCount do
+  begin
+    const Gray = Format('%.2f', [Index / 100], TFormatSettings.Invariant);
+    Result := Format('%s /CsU cs %s /P2 scn 150 150 10 10 re f', [Result, Gray]);
+  end;
+end;
+
+function TTilingPaintTests.PatternPaintCall(const Kind: TRecordedCallKind): TRecordedCall;
+begin
+  Result := Default(TRecordedCall);
+  var Found := 0;
+  for var Call in FDevice.Calls do
+  begin
+    const PaintsWithCell = ((Call.Kind = Kind) and (Call.Paint.Kind = TPdfPaintKind.Bitmap));
+    if PaintsWithCell then
+    begin
+      Result := Call;
+      Inc(Found);
+    end;
+  end;
+
+  Assert.AreEqual<Integer>(1, Found, 'calls on the page that paint with a cell');
+end;
+
+procedure TTilingPaintTests.AssertPaintedWithWholeCell(const Call: TRecordedCall);
+begin
+  Assert.IsTrue(Call.HasSoftMask, 'the soft mask was drawn for this call');
+  Assert.AreEqual<Integer>(CellEdge, Call.BitmapWidth);
+  Assert.AreEqual<Integer>(CellEdge, Call.BitmapHeight);
+  Assert.AreEqual<Integer>(CellEdge * CellEdge * 4, Length(Call.BitmapPixels));
 end;
 
 procedure TTilingPaintTests.TestCellHasTheSizeOfTheStepInPixels;
@@ -257,6 +348,38 @@ begin
 
   Assert.AreEqual<Integer>(3, FillCount);
   Assert.AreEqual<Integer>(1, FDevice.LayerCount);
+end;
+
+procedure TTilingPaintTests.TestFillKeepsItsCellWhenTheSoftMaskFillsTheCache;
+begin
+  RenderUnderSoftMask(MaskedFill, CachedPaintCount);
+
+  const Call = PatternPaintCall(TRecordedCallKind.Fill);
+  AssertPaintedWithWholeCell(Call);
+end;
+
+procedure TTilingPaintTests.TestStrokeKeepsItsCellWhenTheSoftMaskFillsTheCache;
+begin
+  RenderUnderSoftMask('/GsMask gs /Pattern CS /P1 SCN 4 w 0 0 m 100 100 l S', CachedPaintCount);
+
+  const Call = PatternPaintCall(TRecordedCallKind.Stroke);
+  AssertPaintedWithWholeCell(Call);
+end;
+
+procedure TTilingPaintTests.TestGlyphKeepsItsCellWhenTheSoftMaskFillsTheCache;
+begin
+  RenderUnderSoftMask('/GsMask gs /Pattern cs /P1 scn BT /F1 40 Tf 10 10 Td (A) Tj ET', CachedPaintCount);
+
+  const Call = PatternPaintCall(TRecordedCallKind.Fill);
+  AssertPaintedWithWholeCell(Call);
+end;
+
+procedure TTilingPaintTests.TestFillKeepsItsCellWhenTheSoftMaskLeavesRoomInTheCache;
+begin
+  RenderUnderSoftMask(MaskedFill, CachedPaintCount - 1);
+
+  const Call = PatternPaintCall(TRecordedCallKind.Fill);
+  AssertPaintedWithWholeCell(Call);
 end;
 
 end.

@@ -99,8 +99,15 @@ type
                                          out Cell: TPdfBitmap): Boolean; static;
   end;
 
-  // TilingPaintFactory: the paints that were made, by pattern, colour and matrices. A cell stays as long as it is in the cache, so the cache
-  // is limited in number and in pixels; the oldest paint goes first.
+  // The cell of a paint of the factory. The cache holds one reference and so does every caller that paints with the cell; the bitmap is freed
+  // when the last of them lets go.
+  IPdfTilingCell = interface
+    ['{99A4242E-CED2-4130-87C8-194FA52F3912}']
+    function Bitmap: TPdfBitmap;
+  end;
+
+  // TilingPaintFactory: the paints that were made, by pattern, colour and matrices. The cache is limited in number and in pixels; the oldest
+  // paint goes first. A cell that is pushed out while a caller still paints with it stays until that caller lets go of it.
   TPdfTilingPaintFactory = class
   private
     type
@@ -113,11 +120,11 @@ type
         Xform: TPdfMatrix;
         InitialMatrix: TPdfMatrix;
         Paint: TPdfPaint;
-        Cell: TPdfBitmap;
+        // Nil for a paint that could not be made
+        Cell: IPdfTilingCell;
         // The paint could not be made: the cell stays out of the paint until the cache drops this entry
         IsFailed: Boolean;
 
-        destructor Destroy; override;
         function Matches(const Stream: TObject; const CandidateSpace: TPDColorSpace; const CandidateComponents: TArray<Single>;
                          const CandidateXform, CandidateInitial: TPdfMatrix): Boolean;
         function Pixels: Int64;
@@ -132,7 +139,7 @@ type
 
     function TryFind(const Stream: TObject; const ColorSpace: TPDColorSpace; const Color: TPDColor; const Xform: TPdfMatrix; out Cached: TCachedPaint): Boolean;
     procedure Add(const Stream: TObject; const ColorSpace: TPDColorSpace; const Color: TPDColor; const Xform: TPdfMatrix; const Paint: TPdfPaint;
-                  const Cell: TPdfBitmap);
+                  const Cell: IPdfTilingCell);
     procedure AddFailure(const Stream: TObject; const ColorSpace: TPDColorSpace; const Color: TPDColor; const Xform: TPdfMatrix);
     procedure MakeRoomFor(const Pixels: Int64);
     function CachedPixels: Int64;
@@ -142,10 +149,12 @@ type
     constructor Create(const Host: IPdfTilingHost);
     destructor Destroy; override;
 
-    // The paint for the pattern; it lives until the next call that makes a paint. Area is what is painted, in device pixels: a pattern that would
-    // repeat over it more than MaxTilingCells times is not painted. False when nothing is to be painted.
+    // The paint for the pattern, and the cell that the bitmap of the paint belongs to. The paint is valid for as long as the caller holds Cell,
+    // also when the cache drops the paint in the meantime: a paint that is made while this one is in use (inside a soft mask, for instance)
+    // can push it out. Area is what is painted, in device pixels: a pattern that would repeat over it more than MaxTilingCells times is not
+    // painted. False when nothing is to be painted.
     function TryGetPaint(const Pattern: TPDTilingPattern; const ColorSpace: TPDColorSpace; const Color: TPDColor; const Xform: TPdfMatrix;
-                         const Area: TRect; out Paint: TPdfPaint): Boolean;
+                         const Area: TRect; out Paint: TPdfPaint; out Cell: IPdfTilingCell): Boolean;
   end;
 
 implementation
@@ -154,6 +163,19 @@ uses
   System.Math,
   System.SysUtils,
   Pdf4D.Common.Defines;
+
+type
+  TPdfTilingCell = class(TInterfacedObject, IPdfTilingCell)
+  private
+    FBitmap: TPdfBitmap;
+
+  public
+    // Takes ownership of Bitmap
+    constructor Create(const Bitmap: TPdfBitmap);
+    destructor Destroy; override;
+
+    function Bitmap: TPdfBitmap;
+  end;
 
 const
   HalfPixel = 0.5;
@@ -419,13 +441,26 @@ begin
   end;
 end;
 
-{ TPdfTilingPaintFactory.TCachedPaint }
+{ TPdfTilingCell }
 
-destructor TPdfTilingPaintFactory.TCachedPaint.Destroy;
+constructor TPdfTilingCell.Create(const Bitmap: TPdfBitmap);
 begin
-  Cell.Free;
+  inherited Create;
+  FBitmap := Bitmap;
+end;
+
+destructor TPdfTilingCell.Destroy;
+begin
+  FBitmap.Free;
   inherited;
 end;
+
+function TPdfTilingCell.Bitmap: TPdfBitmap;
+begin
+  Result := FBitmap;
+end;
+
+{ TPdfTilingPaintFactory.TCachedPaint }
 
 function TPdfTilingPaintFactory.TCachedPaint.Matches(const Stream: TObject; const CandidateSpace: TPDColorSpace;
                                                      const CandidateComponents: TArray<Single>; const CandidateXform, CandidateInitial: TPdfMatrix): Boolean;
@@ -448,7 +483,7 @@ begin
   Result := 0;
   if Assigned(Cell) then
   begin
-    Result := Int64(Cell.Width) * Cell.Height;
+    Result := Int64(Cell.Bitmap.Width) * Cell.Bitmap.Height;
   end;
 end;
 
@@ -507,12 +542,12 @@ begin
 end;
 
 procedure TPdfTilingPaintFactory.Add(const Stream: TObject; const ColorSpace: TPDColorSpace; const Color: TPDColor; const Xform: TPdfMatrix;
-                                     const Paint: TPdfPaint; const Cell: TPdfBitmap);
+                                     const Paint: TPdfPaint; const Cell: IPdfTilingCell);
 begin
   var Pixels: Int64 := 0;
   if Assigned(Cell) then
   begin
-    Pixels := Int64(Cell.Width) * Cell.Height;
+    Pixels := Int64(Cell.Bitmap.Width) * Cell.Bitmap.Height;
   end;
   MakeRoomFor(Pixels);
 
@@ -537,13 +572,15 @@ begin
 end;
 
 function TPdfTilingPaintFactory.TryGetPaint(const Pattern: TPDTilingPattern; const ColorSpace: TPDColorSpace; const Color: TPDColor;
-                                            const Xform: TPdfMatrix; const Area: TRect; out Paint: TPdfPaint): Boolean;
+                                            const Xform: TPdfMatrix; const Area: TRect; out Paint: TPdfPaint; out Cell: IPdfTilingCell): Boolean;
 begin
   Paint := Default(TPdfPaint);
+  Cell := nil;
   var Cached: TCachedPaint;
   if TryFind(Pattern.Stream, ColorSpace, Color, Xform, Cached) then
   begin
     Paint := Cached.Paint;
+    Cell := Cached.Cell;
     Exit(not Cached.IsFailed);
   end;
 
@@ -559,13 +596,14 @@ begin
     Exit(False);
   end;
 
-  var Cell: TPdfBitmap;
-  if not TPdfTilingPaint.TryCreateFromGeometry(FHost, Geometry, Pattern, ColorSpace, Color, Xform, Paint, Cell) then
+  var Bitmap: TPdfBitmap;
+  if not TPdfTilingPaint.TryCreateFromGeometry(FHost, Geometry, Pattern, ColorSpace, Color, Xform, Paint, Bitmap) then
   begin
     AddFailure(Pattern.Stream, ColorSpace, Color, Xform);
     Exit(False);
   end;
 
+  Cell := TPdfTilingCell.Create(Bitmap);
   Add(Pattern.Stream, ColorSpace, Color, Xform, Paint, Cell);
   Result := True;
 end;

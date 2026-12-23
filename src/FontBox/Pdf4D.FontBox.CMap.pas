@@ -17,8 +17,9 @@ uses
   Pdf4D.Common.Log;
 
 const
-  // The default for the most mappings (character, CID and CID range entries) that one CMap takes. PDFBox has no limit;
-  // this one keeps a hostile bfrange or cidrange from using all memory.
+  // The default for the most mappings (character, CID and CID range entries) that one CMap takes. A character mapping
+  // counts for every UTF-16 character of its text, so that the limit also holds the memory of the texts. PDFBox has no
+  // limit; this one keeps a hostile bfrange or cidrange from using all memory.
   MaxCMapMappings = 4194304;
 
 type
@@ -105,6 +106,8 @@ type
     FCodeToCidRanges: TList<TCIDRange>;
     FSpaceMapping: Integer;
     FMappingCount: Integer;
+    // Set when a character mapping was refused because its text did not fit in what was left of the limit
+    FHasRefusedMapping: Boolean;
     FIsSealed: Boolean;
     FSegmentsByLength: TDictionary<Integer, TArray<TCIDSegment>>;
     FCidLengths: TArray<Integer>;
@@ -115,6 +118,7 @@ type
 
     class function GetMappingLimit: Integer; static;
 
+    function TryCountCharMapping(const Unicode: string): Boolean;
     function IsCodespaceFullMatch(const Bytes: TBytes; const ByteCount: Integer): Boolean;
     function ReadCodeWithoutCodespace(const Data: TBytes; var Position: Integer): Integer;
     function ToCIDFromRanges(const Code, CodeLen: Integer): Integer;
@@ -157,7 +161,9 @@ type
 
     function TryGetSpaceMapping(out Code: Integer): Boolean;
 
-    // For the parser. They ignore a mapping once the CMap holds MaxCMapMappings mappings.
+    // For the parser. They ignore a mapping once the CMap is full. A character mapping counts for every UTF-16 character of
+    // its text (an empty text counts as one); one whose text does not fit in what is left of the limit is ignored and
+    // makes the CMap full.
     procedure AddCharMapping(const Codes: TBytes; const Unicode: string);
     procedure AddCIDMapping(const Code: TBytes; const CID: Integer);
     procedure AddCIDRangeMapping(const FromCode, ToCode: TBytes; const CID: Integer);
@@ -186,6 +192,7 @@ type
     property Registry: string read FRegistry write FRegistry;
     property Ordering: string read FOrdering write FOrdering;
     property Supplement: Integer read FSupplement write FSupplement;
+    // What the CMap holds, counted as for the limit: a character mapping for every character of its text
     property MappingCount: Integer read FMappingCount;
   end;
 
@@ -917,31 +924,39 @@ end;
 
 function TCMap.IsFull: Boolean;
 begin
-  Result := (FMappingCount >= MappingLimit);
+  Result := (FHasRefusedMapping or (FMappingCount >= MappingLimit));
+end;
+
+function TCMap.TryCountCharMapping(const Unicode: string): Boolean;
+begin
+  if IsFull then
+  begin
+    Exit(False);
+  end;
+
+  const CountedCharacters = Max(1, Length(Unicode));
+  Result := (CountedCharacters <= MappingLimit - FMappingCount);
+  if Result then
+  begin
+    Inc(FMappingCount, CountedCharacters);
+  end
+  else
+  begin
+    FHasRefusedMapping := True;
+  end;
 end;
 
 procedure TCMap.AddCharMapping(const Codes: TBytes; const Unicode: string);
 begin
-  if not IsFull then
+  // A code of another length is not stored; the parser reports it
+  const HasStorableLength = ((Length(Codes) >= 1) and (Length(Codes) <= 4));
+  if HasStorableLength and TryCountCharMapping(Unicode) then
   begin
     case Length(Codes) of
-      1:
-      begin
-        FCharToUnicodeOneByte.AddOrSetValue(ToInt(Codes), Unicode);
-        Inc(FMappingCount);
-      end;
-      2:
-      begin
-        FCharToUnicodeTwoBytes.AddOrSetValue(ToInt(Codes), Unicode);
-        Inc(FMappingCount);
-      end;
-      3, 4:
-      begin
-        FCharToUnicodeMoreBytes.AddOrSetValue(ToInt(Codes), Unicode);
-        Inc(FMappingCount);
-      end;
+      1 : FCharToUnicodeOneByte.AddOrSetValue(ToInt(Codes), Unicode);
+      2 : FCharToUnicodeTwoBytes.AddOrSetValue(ToInt(Codes), Unicode);
     else
-      // Not stored; the parser reports a code of another length
+      FCharToUnicodeMoreBytes.AddOrSetValue(ToInt(Codes), Unicode);
     end;
   end;
 
@@ -1038,12 +1053,11 @@ procedure TCMap.CopyCharMappings(const Source: TDictionary<Integer, string>; con
 begin
   for var Pair in Source do
   begin
-    if IsFull then
+    if not TryCountCharMapping(Pair.Value) then
     begin
       Exit;
     end;
     Target.AddOrSetValue(Pair.Key, Pair.Value);
-    Inc(FMappingCount);
   end;
 end;
 

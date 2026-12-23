@@ -35,6 +35,9 @@ type
     // A line with Bedrag, then Totaal after a gap of GapInSpaces times the width of a space
     function ContentWithGap(const GapInSpaces: Double): string;
     procedure AssertItemsPointIntoText(const Items: TArray<TPdfLayoutItem>; const Kind: string);
+    // A glyph of 10 wide and 10 high
+    class function Box(const PageIndex, LineIndex, ActualTextSpan: Integer; const Left, Bottom: Single): TPdfGlyphBox; static;
+    procedure AssertBounds(const Item: TPdfLayoutItem; const Left, Bottom, Right, Top: Single);
 
   public
     [Setup]
@@ -72,11 +75,24 @@ type
 
     [Test]
     procedure TestPageWithoutTextIsEmpty;
+
+    [Test]
+    procedure TestWordsInsideOneActualTextSequenceTakeTheQuadOfTheSequence;
+
+    [Test]
+    procedure TestWordThatStartsBeforeAnActualTextSequenceTakesBoth;
+
+    [Test]
+    procedure TestManyWordsInsideOneActualTextSequenceLocateItOnce;
   end;
 
 implementation
 
 uses
+  System.Types,
+  System.Math,
+  System.StrUtils,
+  Pdf4D.Common.Quad,
   Pdf4D.Tests.TextDocuments,
   Pdf4D.Text.PositionStripper;
 
@@ -280,6 +296,101 @@ begin
   Assert.AreEqual<Integer>(0, Length(Layout.Words));
   Assert.AreEqual<Integer>(0, Length(Layout.Segments));
   Assert.AreEqual<Integer>(0, Length(Layout.Lines));
+end;
+
+class function TPdfTextLayoutTests.Box(const PageIndex, LineIndex, ActualTextSpan: Integer; const Left, Bottom: Single): TPdfGlyphBox;
+begin
+  Result.PageIndex := PageIndex;
+  Result.LineIndex := LineIndex;
+  Result.WordIndex := 0;
+  Result.WidthOfSpace := 3;
+  Result.ActualTextSpan := ActualTextSpan;
+  Result.FontIndex := -1;
+  Result.Quad := TPdfQuad.Create(TPointF.Create(Left, Bottom), TPointF.Create(Left + 10, Bottom), TPointF.Create(Left + 10, Bottom + 10),
+                                 TPointF.Create(Left, Bottom + 10));
+end;
+
+procedure TPdfTextLayoutTests.AssertBounds(const Item: TPdfLayoutItem; const Left, Bottom, Right, Top: Single);
+begin
+  Assert.AreEqual<Integer>(1, Length(Item.Quads), Item.Text);
+  const Bounds = Item.Quads[0].Bounds;
+  Assert.AreEqual(Double(Left), Double(Min(Bounds.Left, Bounds.Right)), Tolerance, Item.Text);
+  Assert.AreEqual(Double(Right), Double(Max(Bounds.Left, Bounds.Right)), Tolerance, Item.Text);
+  Assert.AreEqual(Double(Bottom), Double(Min(Bounds.Top, Bounds.Bottom)), Tolerance, Item.Text);
+  Assert.AreEqual(Double(Top), Double(Max(Bounds.Top, Bounds.Bottom)), Tolerance, Item.Text);
+end;
+
+procedure TPdfTextLayoutTests.TestWordsInsideOneActualTextSequenceTakeTheQuadOfTheSequence;
+begin
+  // The sequence has two glyphs on the first line, one on the second and one on the next page; its text sits on its first glyph
+  const Glyphs: TArray<TPdfGlyphBox> = [Box(0, 0, 1, 0, 0), Box(0, 0, 1, 10, 0), Box(0, 1, 1, 0, -14), Box(1, 2, 1, 50, 0),
+                                        Box(0, 1, 0, 40, -14), Box(0, 1, 0, 50, -14)];
+  FPositioned := TPdfPositionedText.Create('ab cd ef gh', Glyphs, [0, 0, 0, 0, 0, 0, 0, 0, -1, 4, 5]);
+
+  const Layout = LayoutOfPage(0);
+
+  Assert.AreEqual<Integer>(4, Length(Layout.Words));
+  Assert.AreEqual('ab', Layout.Words[0].Text);
+  Assert.AreEqual('cd', Layout.Words[1].Text);
+  Assert.AreEqual('ef', Layout.Words[2].Text);
+  Assert.AreEqual('gh', Layout.Words[3].Text);
+  AssertBounds(Layout.Words[0], 0, -14, 20, 10);
+  AssertBounds(Layout.Words[1], 0, -14, 20, 10);
+  AssertBounds(Layout.Words[2], 0, -14, 20, 10);
+  AssertBounds(Layout.Words[3], 40, -14, 60, -4);
+  Assert.AreEqual<Integer>(4, Layout.Words[1].Start);
+  Assert.AreEqual<Integer>(2, Layout.Words[1].Length);
+
+  Assert.AreEqual<Integer>(2, Length(Layout.Lines));
+  Assert.AreEqual('ab cd ef', Layout.Lines[0].Text);
+  Assert.AreEqual('gh', Layout.Lines[1].Text);
+  Assert.AreEqual<Integer>(2, Length(Layout.Segments));
+  Assert.AreEqual('ab cd ef', Layout.Segments[0].Text);
+  AssertBounds(Layout.Segments[0], 0, -14, 20, 10);
+  Assert.AreEqual<Integer>(0, Length(LayoutOfPage(1).Words), 'the next page has a glyph of the sequence, but none of its characters');
+end;
+
+procedure TPdfTextLayoutTests.TestWordThatStartsBeforeAnActualTextSequenceTakesBoth;
+begin
+  const Glyphs: TArray<TPdfGlyphBox> = [Box(0, 0, 0, -10, 0), Box(0, 0, 1, 0, 0), Box(0, 0, 1, 10, 0), Box(0, 0, 1, 20, 0)];
+  FPositioned := TPdfPositionedText.Create('xab cd', Glyphs, [0, 1, 1, 1, 1, 1]);
+
+  const Layout = LayoutOfPage(0);
+
+  Assert.AreEqual<Integer>(2, Length(Layout.Words));
+  Assert.AreEqual('xab', Layout.Words[0].Text);
+  Assert.AreEqual('cd', Layout.Words[1].Text);
+  AssertBounds(Layout.Words[0], -10, 0, 30, 10);
+  AssertBounds(Layout.Words[1], 0, 0, 30, 10);
+end;
+
+procedure TPdfTextLayoutTests.TestManyWordsInsideOneActualTextSequenceLocateItOnce;
+begin
+  const WordCount = 2000;
+  const GlyphCount = 2000;
+  // Every glyph of the sequence is a line of its own, and the words of its text all sit on its first glyph
+  var Glyphs: TArray<TPdfGlyphBox>;
+  var CharToGlyph: TArray<Integer>;
+  SetLength(Glyphs, GlyphCount);
+  SetLength(CharToGlyph, WordCount * 2);
+  for var Index := 0 to GlyphCount - 1 do
+  begin
+    Glyphs[Index] := Box(0, Index, 1, 0, -14 * Index);
+  end;
+  for var Index := 0 to High(CharToGlyph) do
+  begin
+    CharToGlyph[Index] := 0;
+  end;
+  FPositioned := TPdfPositionedText.Create(DupeString('a ', WordCount), Glyphs, CharToGlyph);
+
+  const Layout = LayoutOfPage(0);
+
+  Assert.AreEqual<Integer>(WordCount, Length(Layout.Words));
+  AssertBounds(Layout.Words[0], 0, -14 * (GlyphCount - 1), 10, 10);
+  AssertBounds(Layout.Words[WordCount - 1], 0, -14 * (GlyphCount - 1), 10, 10);
+  // Without reuse every word locates the sequence again and joins the quads of all its lines
+  Assert.AreEqual<Int64>(1, FPositioned.LocateCount);
+  Assert.AreEqual<Int64>(GlyphCount, FPositioned.GlyphsVisited);
 end;
 
 end.

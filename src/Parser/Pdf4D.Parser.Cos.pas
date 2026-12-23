@@ -46,6 +46,10 @@ type
     // stack. A file does not need more than a few.
     const MaxResolveDepth = 100;
     const PublicKeyFilterName = 'Adobe.PubSec';
+    // The objects of a file do not overlap, so reading all of them spans the file once; a search for object streams
+    // reads those a second time, and a file that is kept inside another one without compression is spanned once more
+    // per level
+    const ParsedBytesFactor = 8;
 
   private
     FDocument: TCosDocument;
@@ -54,6 +58,7 @@ type
     FXrefParser: TXrefParser;
     FDecompressedObjects: TObjectDictionary<Int64, TObjectDictionary<TCosObjectKey, TCosBase>>;
     FLimitFailures: TDictionary<Int64, string>;
+    FParsedBytes: TParsedBytesBudget;
     FBruteForceParser: TBruteForceParser;
     FSecurityHandler: ISecurityHandler;
     FSecurityHandlerOwner: TSecurityHandler;
@@ -62,11 +67,13 @@ type
 
     class function IsHeaderVersionPattern(const Header: string; const Marker: string): Boolean; static;
     class function TryParseHeaderVersion(const Header: string; out Version: Single): Boolean; static;
+    class function ParsedBytesLimit(const FileLength: Int64): Int64; static;
 
     function ReadHeaderLine(const HeaderMarker: string): string;
     function TrimToHeader(const Header, HeaderMarker, DefaultVersion: string): string;
 
     function ParseObjectDynamically(const Key: TCosObjectKey; const RequireExistingNotCompressedObject: Boolean): TCosBase;
+    function ReadFileObject(const ObjectOffset: Int64; const Key: TCosObjectKey): TCosBase;
     function ParseStreamOrObjectEnd(var ParsedObject: TCosBase; const ObjectOffset: Int64; const Key: TCosObjectKey): string;
     function ReadEndOfStreamObject: string;
     procedure LogMissingEndObj(const ObjectKey, ObjectOffset: Int64; const Generation: Integer; const EndObjectKey: string);
@@ -91,6 +98,8 @@ type
     function _Release: Integer; stdcall;
 
     // Port of parseObjectDynamically: the object that Key stands for, or nil when there is none. The caller owns it.
+    // ParseFileObject raises EPdfLimitExceededException once the objects read from the file span more than
+    // ParsedBytesFactor times its size, which objects that lie inside each other do.
     function GetObjectOffset(const Key: TCosObjectKey; const RequireExistingNotCompressedObject: Boolean; out OffsetOrObjectStream: Int64): Boolean;
     function ParseFileObject(const ObjectOffset: Int64; const Key: TCosObjectKey): TCosBase;
     function ParseObjectStreamObject(const ObjectStreamNumber: Int64; const Key: TCosObjectKey): TCosBase;
@@ -154,6 +163,7 @@ begin
   FStreamReader := TStreamObjectReader.Create(Self, Document);
   FDecompressedObjects := TObjectDictionary<Int64, TObjectDictionary<TCosObjectKey, TCosBase>>.Create([doOwnsValues]);
   FLimitFailures := TDictionary<Int64, string>.Create;
+  FParsedBytes := TParsedBytesBudget.Create(ParsedBytesLimit(Document.Source.Length));
 end;
 
 destructor TCosParser.Destroy;
@@ -164,6 +174,7 @@ begin
   FSecurityHandlerOwner.Free;
   FDecompressedObjects.Free;
   FLimitFailures.Free;
+  FParsedBytes.Free;
   FStreamReader.Free;
   inherited;
 end;
@@ -319,6 +330,19 @@ end;
 
 { loading objects }
 
+class function TCosParser.ParsedBytesLimit(const FileLength: Int64): Int64;
+begin
+  const FitsInt64 = (FileLength <= High(Int64) div ParsedBytesFactor);
+  if FitsInt64 then
+  begin
+    Result := FileLength * ParsedBytesFactor;
+  end
+  else
+  begin
+    Result := High(Int64);
+  end;
+end;
+
 function TCosParser.ResolveObject(const Key: TCosObjectKey): TCosBase;
 begin
   Result := nil;
@@ -456,6 +480,16 @@ begin
 end;
 
 function TCosParser.ParseFileObject(const ObjectOffset: Int64; const Key: TCosObjectKey): TCosBase;
+begin
+  FParsedBytes.Guard;
+  try
+    Result := ReadFileObject(ObjectOffset, Key);
+  finally
+    FParsedBytes.Add(Source.GetPosition - ObjectOffset);
+  end;
+end;
+
+function TCosParser.ReadFileObject(const ObjectOffset: Int64; const Key: TCosObjectKey): TCosBase;
 begin
   // Jump to the object start: an indirect object starts with the object number and the generation number
   Source.Seek(ObjectOffset);
@@ -680,6 +714,7 @@ begin
   if not Assigned(FBruteForceParser) then
   begin
     FBruteForceParser := TBruteForceParser.Create(FDocument, PrepareBruteForceDecryption);
+    FBruteForceParser.ParsedBytes := FParsedBytes;
   end;
   Result := FBruteForceParser;
 end;

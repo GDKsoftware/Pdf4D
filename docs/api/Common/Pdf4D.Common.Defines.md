@@ -231,7 +231,7 @@ MaxToUnicodeMappings: Int64;
 
 [Pdf4D.Common.Defines.pas:55](../../../src/Common/Pdf4D.Common.Defines.pas#L55)
 
-The number of mappings (character, CID and CID range entries) that all ToUnicode CMaps of one document may add up to. A CMap that takes the total over the limit is dropped, and so is every ToUnicode CMap after it, with a warning in the log. Default `DefaultMaxToUnicodeMappings`.
+The number of mappings (character, CID and CID range entries) that all ToUnicode CMaps of one document may add up to. A character mapping counts for every UTF-16 character of its text, at least one. A CMap that takes the total over the limit is dropped, and so is every ToUnicode CMap after it, with a warning in the log. Default `DefaultMaxToUnicodeMappings`.
 
 #### TPdfLoadOptions.MaxContentBytesPerPage
 
