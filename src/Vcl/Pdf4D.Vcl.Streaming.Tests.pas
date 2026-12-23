@@ -62,6 +62,7 @@ implementation
 uses
   System.StrUtils,
   System.UITypes,
+  Winapi.Windows,
   Vcl.ActnList,
   Vcl.ComCtrls,
   Vcl.Controls,
@@ -174,11 +175,18 @@ begin
     Stream.WriteComponentRes('Form', FForm);
     Stream.Position := 0;
     Result := TForm.CreateNew(nil);
+    // A form converts what it reads to the PPI of its monitor. A DPI unaware thread sees every monitor as 96 PPI, the PPI that FForm was
+    // written with, so the values come back as they were written on a monitor of any scale.
+    const PreviousDpiContext = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
     try
-      Stream.ReadComponentRes(Result);
-    except
-      Result.Free;
-      raise;
+      try
+        Stream.ReadComponentRes(Result);
+      except
+        Result.Free;
+        raise;
+      end;
+    finally
+      SetThreadDpiAwarenessContext(PreviousDpiContext);
     end;
   finally
     Stream.Free;

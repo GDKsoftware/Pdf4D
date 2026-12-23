@@ -13,6 +13,7 @@ uses
   System.SysUtils,
   System.Generics.Collections,
   System.UITypes,
+  Winapi.Windows,
   Vcl.Controls,
   Vcl.Forms,
   Vcl.Graphics,
@@ -78,6 +79,7 @@ type
     FSearchBar: TPdf4DSearchBar;
     FToolbar: TPdf4DToolbar;
     FOpenErrorMessage: string;
+    FPreviousDpiContext: DPI_AWARENESS_CONTEXT;
 
     procedure HandleOpenError(Sender: TObject; const Kind: TPdfOpenErrorKind; const Message: string);
     procedure Send(const Control: TWinControl; const Message: Cardinal; const WParam: NativeUInt; const X, Y: Integer);
@@ -85,7 +87,9 @@ type
     function SendKey(const Control: TWinControl; const Message: Cardinal; const Key: Word; const Shift: TShiftState): NativeInt;
 
   public
-    // A form of 96 PPI whose client area is ClientWidth x ClientHeight, with a document that renders with Skia
+    // A form of 96 PPI whose client area is ClientWidth x ClientHeight, with a document that renders with Skia. The thread is DPI unaware
+    // while the host lives, so that the windows of the form are 96 PPI on a monitor of any scale; a window of a DPI aware thread has the
+    // PPI of its monitor, also when the form is not scaled to it.
     constructor Create(const ClientWidth, ClientHeight: Integer);
     destructor Destroy; override;
 
@@ -161,7 +165,6 @@ implementation
 uses
   System.Diagnostics,
   Vcl.Clipbrd,
-  Winapi.Windows,
   Winapi.Messages,
   Pdf4D.Render.Skia.Backend,
   Pdf4D.Viewer.PageText,
@@ -244,6 +247,7 @@ end;
 constructor TVclTestHost.Create(const ClientWidth, ClientHeight: Integer);
 begin
   inherited Create;
+  FPreviousDpiContext := SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
   FForm := TForm.CreateNew(nil);
   FForm.PixelsPerInch := LogicalPixelsPerInch;
   FForm.Position := TPosition.poDesigned;
@@ -268,6 +272,7 @@ end;
 destructor TVclTestHost.Destroy;
 begin
   FForm.Free;
+  SetThreadDpiAwarenessContext(FPreviousDpiContext);
   inherited;
 end;
 
