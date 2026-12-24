@@ -99,7 +99,7 @@ type
 
     // Port of parseObjectDynamically: the object that Key stands for, or nil when there is none. The caller owns it.
     // ParseFileObject raises EPdfLimitExceededException once the objects read from the file span more than
-    // ParsedBytesFactor times its size, which objects that lie inside each other do.
+    // ParsedBytesFactor times its size.
     function GetObjectOffset(const Key: TCosObjectKey; const RequireExistingNotCompressedObject: Boolean; out OffsetOrObjectStream: Int64): Boolean;
     function ParseFileObject(const ObjectOffset: Int64; const Key: TCosObjectKey): TCosBase;
     function ParseObjectStreamObject(const ObjectStreamNumber: Int64; const Key: TCosObjectKey): TCosBase;
@@ -713,8 +713,7 @@ function TCosParser.GetBruteForceParser: TBruteForceParser;
 begin
   if not Assigned(FBruteForceParser) then
   begin
-    FBruteForceParser := TBruteForceParser.Create(FDocument, PrepareBruteForceDecryption);
-    FBruteForceParser.ParsedBytes := FParsedBytes;
+    FBruteForceParser := TBruteForceParser.Create(FDocument, PrepareBruteForceDecryption, FParsedBytes);
   end;
   Result := FBruteForceParser;
 end;

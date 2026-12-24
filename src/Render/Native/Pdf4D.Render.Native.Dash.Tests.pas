@@ -57,7 +57,7 @@ type
     [Test]
     procedure TestDashCountLimitGivesNoPath;
 
-    // A curve far larger than any device is split about a million times to be measured; the limit, lowered here, ends that early
+    // The limit, lowered here, ends the measuring of a curve that needs more segments
     [Test]
     procedure TestCurveOverTheSegmentLimitRaises;
 
@@ -288,7 +288,7 @@ begin
 
   TTsDashMeasure.SetSegmentLimit(1000);
 
-  Assert.IsTrue(IsSegmentLimitRaised(Curve, Dash([1E30, 1E30])), 'A curve that needs about a million segments');
+  Assert.IsTrue(IsSegmentLimitRaised(Curve, Dash([1E30, 1E30])), 'A curve that needs more segments than the limit');
   Assert.IsFalse(IsSegmentLimitRaised(ClosedPath, Dash([7, 3])), 'A path of curves of a page');
 end;
 

@@ -21,8 +21,8 @@ uses
 
 type
   // The bytes of the file that the objects parsed so far span, held against a limit. The objects of a file do not overlap,
-  // so parsing them spans every byte about once. Objects that lie inside each other, each one running on to the end of
-  // the data, span the file once per object: the limit stops that.
+  // so parsing them spans every byte about once. The limit bounds the bytes that parsing spans, wherever the file says
+  // that its objects are.
   TParsedBytesBudget = class
   private
     FLimit: Int64;

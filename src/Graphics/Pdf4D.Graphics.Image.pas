@@ -949,7 +949,6 @@ begin
     end;
     if Assigned(MaskImage) then
     begin
-      Subsampling := Max(Subsampling, MaskImage.SubsamplingFor(MaxImagePixels));
       Subsampling := Max(Subsampling, SubsamplingWithMask(MaskImage, MaxImagePixels));
     end;
     if Subsampling > 1 then
@@ -985,7 +984,8 @@ end;
 
 // ApplyMask scales the image and its mask to the larger width and the larger height of the two, so that size has to fit the limit as
 // well: an image and a mask that each fit can make a bitmap that does not. The subsampled size of that bitmap is the subsampled size of
-// an image of the larger width and the larger height. For an image and a mask of one size this is the larger of their own subsamplings.
+// an image of the larger width and the larger height. It is never below the subsampling of the image or of the mask alone, because
+// TSampledImageReader.Subsampling does not drop when the width, the height or the number of components grows.
 function TPDImageXObject.SubsamplingWithMask(const MaskImage: TPDImageXObject; const MaxImagePixels: Int64): Integer;
 begin
   const CombinedWidth = Max(Width, MaskImage.Width);

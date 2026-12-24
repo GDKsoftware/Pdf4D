@@ -34,6 +34,8 @@ type
     // Stand ins for a trailer without /Root or /Info, as PDFBox creates them
     FSubstitutes: TObjectList<TCosDictionary>;
     FEmbeddedFiles: TObjectList<TPDEmbeddedFile>;
+    // The answer of TPDSignature.CoversFile for each signature dictionary that was asked for it
+    FSignatureCoverage: TDictionary<TCosDictionary, Boolean>;
 
     constructor Create(const CosDocument: TCosDocument);
 
@@ -67,6 +69,9 @@ type
     function GetSignatureDictionaries: TArray<TPDSignature>;
     // True when GetSignatureDictionaries is not empty, without reading the signature fields after the first signed one
     function HasSignatureDictionary: Boolean;
+    // TPDSignature.CoversFile against the file of this document. The file is read once for each signature dictionary:
+    // signature fields that share a /V share the answer, and so does a second call.
+    function SignatureCoversFile(const Signature: TPDSignature): Boolean;
 
     property CosDocument: TCosDocument read FCosDocument;
     // Shared by the catalog, the page tree and the pages. The document owns it and frees it before the TCosDocument.
@@ -101,10 +106,12 @@ begin
   FCosDocument := CosDocument;
   FContext := TPDDocumentContext.Create(CosDocument);
   FSubstitutes := TObjectList<TCosDictionary>.Create(True);
+  FSignatureCoverage := TDictionary<TCosDictionary, Boolean>.Create;
 end;
 
 destructor TPDDocument.Destroy;
 begin
+  FSignatureCoverage.Free;
   FEmbeddedFiles.Free;
   FInformation.Free;
   FCatalog.Free;
@@ -245,6 +252,15 @@ begin
     end;
   end;
   Result := False;
+end;
+
+function TPDDocument.SignatureCoversFile(const Signature: TPDSignature): Boolean;
+begin
+  if not FSignatureCoverage.TryGetValue(Signature.CosObject, Result) then
+  begin
+    Result := Signature.CoversFile(FCosDocument.Source);
+    FSignatureCoverage.Add(Signature.CosObject, Result);
+  end;
 end;
 
 function TPDDocument.GetIsEncrypted: Boolean;

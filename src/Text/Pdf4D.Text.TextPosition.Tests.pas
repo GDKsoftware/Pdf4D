@@ -459,7 +459,7 @@ begin
 
   Assert.AreEqual('e' + StringOfChar(CombiningCircumflex, ManyMerges), Text);
   Assert.AreEqual<Integer>(ManyMerges + 1, WidthCount);
-  // Work that grows with the text at every merge takes many times longer; the bound leaves room for a slow machine
+  // The time grows with the number of merges; the bound leaves room for a slow machine
   Assert.IsTrue(Elapsed < MaxMillisecondsForManyMerges, Format('%d merges took %d ms', [ManyMerges, Elapsed]));
 end;
 

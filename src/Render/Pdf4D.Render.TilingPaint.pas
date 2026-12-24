@@ -107,7 +107,8 @@ type
   end;
 
   // TilingPaintFactory: the paints that were made, by pattern, colour and matrices. The cache is limited in number and in pixels; the oldest
-  // paint goes first. A cell that is pushed out while a caller still paints with it stays until that caller lets go of it.
+  // paint goes first. A cell that is pushed out while a caller still paints with it stays until that caller lets go of it;
+  // from then on it does not count for the limits of the cache.
   TPdfTilingPaintFactory = class
   private
     type

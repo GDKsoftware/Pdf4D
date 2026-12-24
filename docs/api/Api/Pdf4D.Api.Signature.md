@@ -162,4 +162,4 @@ function CoversWholeDocument: Boolean;
 
 [Pdf4D.Api.Signature.pas:40](../../../src/Api/Pdf4D.Api.Signature.pas#L40)
 
-True when the two ranges of the byte range cover the source file from offset 0 to its full length except for the hexadecimal string of `/Contents`; see `IPdfSignature.CoversWholeDocument`. It reads the gap between the ranges from the source file and leaves the position of the source as it was. An `EPdfException` is logged and gives False.
+True when the two ranges of the byte range cover the source file from offset 0 to its full length except for the hexadecimal string of `/Contents`; see `IPdfSignature.CoversWholeDocument`. It reads the gap between the ranges from the source file, once for each signature dictionary of the document, and leaves the position of the source as it was. An `EPdfException` is logged and gives False.

@@ -41,7 +41,7 @@ type
     // hexadecimal string and nothing else, whose bytes are the bytes of Contents. False after an incremental update
     // that came after the signature, for a ByteRange that is missing or malformed, and for a gap that holds anything
     // else. The signature itself is not verified: True says which bytes a verifier has to hash, not that the hash
-    // is right.
+    // is right. The document reads the file for this once for each signature dictionary and keeps the answer.
     function CoversWholeDocument: Boolean;
   end;
 

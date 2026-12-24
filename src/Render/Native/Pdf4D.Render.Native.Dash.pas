@@ -54,9 +54,8 @@ type
   end;
 
   // Deviation from tiny-skia, which measures a contour without a bound: the lines and curves of one path are split into at most
-  // SegmentLimit segments to measure them (a curve far larger than any device takes about a million, also where the length that it adds
-  // is lost in the rounding of the length so far), and a path that needs more raises EPdfLimitExceededException. A path under the limit is
-  // measured as tiny-skia does.
+  // SegmentLimit segments to measure them, and a path that needs more raises EPdfLimitExceededException. A segment counts when it is
+  // measured, also when it adds no length. A path under the limit is measured as tiny-skia does.
   TTsDashMeasure = record
   public
     // The limit of the calling thread; 0 (the start value of a thread) is the default of TPdfNativeLimits. The device sets it from its

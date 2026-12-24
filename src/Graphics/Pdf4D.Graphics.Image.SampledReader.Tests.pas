@@ -106,6 +106,9 @@ type
     procedure TestSubsamplingTakesEveryNthPixel;
 
     [Test]
+    procedure TestSubsamplingDoesNotDropWhenTheImageGrows;
+
+    [Test]
     procedure TestStencilMaskAlphaFollowsDecode;
 
     [Test]
@@ -683,6 +686,35 @@ begin
 end;
 
 // A /Decode with a huge range gives huge samples: the byte is the low eight bits of the saturated value, and nothing is raised
+// An image with a mask is subsampled for the larger width, height and number of components of the two, which then fits both
+procedure TSampledImageReaderTests.TestSubsamplingDoesNotDropWhenTheImageGrows;
+const
+  MaxSide = 40;
+  PixelLimits: array[0..3] of Int64 = (1, 7, 60, 400);
+begin
+  for var PixelLimit in PixelLimits do
+  begin
+    for var Components := 1 to 4 do
+    begin
+      for var Width := 1 to MaxSide do
+      begin
+        for var Height := 1 to MaxSide do
+        begin
+          const Own = TSampledImageReader.Subsampling(Width, Height, Components, PixelLimit);
+          const IsNotBelow = ((TSampledImageReader.Subsampling(Width + 1, Height, Components, PixelLimit) >= Own) and
+                              (TSampledImageReader.Subsampling(Width, Height + 1, Components, PixelLimit) >= Own) and
+                              (TSampledImageReader.Subsampling(Width, Height, Components + 1, PixelLimit) >= Own));
+          if not IsNotBelow then
+          begin
+            Assert.Fail(Format('%d x %d with %d components and a limit of %d pixels', [Width, Height, Components, PixelLimit]));
+          end;
+        end;
+      end;
+    end;
+  end;
+  Assert.Pass;
+end;
+
 procedure TSampledImageReaderTests.TestHugeDecodeRangeDoesNotRaise;
 begin
   const Stream = NewStream(2, 1, 8, 'DeviceGray', [255, 128]);

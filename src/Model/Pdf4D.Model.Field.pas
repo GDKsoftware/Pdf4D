@@ -43,11 +43,9 @@ type
 
     class function GetFieldLimit: Integer; static;
 
-    function IsFull: Boolean;
     function HasField(const Dictionary: TCosDictionary): Boolean;
     function IsFirstField(const Field: TPDField): Boolean;
     procedure LogRepeatedField;
-    procedure LogFieldLimit;
 
   public
     // Neither the dictionary nor the log is owned. Log may be nil.
@@ -55,6 +53,10 @@ type
     destructor Destroy; override;
 
     function Adopt(const Field: TPDField): TPDField;
+    // True when the form has FieldLimit fields: a walk over /Fields or /Kids ends there
+    function IsFull: Boolean;
+    // One line in the log for the form, however often it is called
+    procedure LogFieldLimit;
 
 {$IFDEF PDF4D_TESTS}
     // The most fields one form takes. Writable only when PDF4D_TESTS is defined (tests): set it to 0 to restore the default
@@ -256,7 +258,7 @@ procedure TPDFieldPool.LogFieldLimit;
 begin
   if Assigned(FLog) and not FHasLoggedFieldLimit then
   begin
-    FLog.Warning('The form has more than %d fields, the others are left out', [FieldLimit]);
+    FLog.Warning('The form takes no more than %d fields, the others are left out', [FieldLimit]);
   end;
   FHasLoggedFieldLimit := True;
 end;
@@ -435,8 +437,8 @@ begin
     Exit;
   end;
 
-  // The kids of a dictionary are below the first field that was made of it. Without this a form that lists one field
-  // many times would look at all its kids again for each of them.
+  // The kids of a dictionary are below the first field that was made of it: a field that repeats an earlier one has no
+  // children of its own, so the kids of a dictionary are read once.
   if not FPool.IsFirstField(Self) then
   begin
     Exit;
@@ -452,6 +454,12 @@ begin
   try
     for var Index := 0 to Kids.Count - 1 do
     begin
+      if FPool.IsFull then
+      begin
+        FPool.LogFieldLimit;
+        Break;
+      end;
+
       const Kid = Kids.GetObject(Index);
       if not (Kid is TCosDictionary) then
       begin
@@ -467,8 +475,8 @@ begin
         Continue;
       end;
 
-      // A field object belongs to one place in the tree. A dictionary that is met again would get its whole subtree
-      // again, which doubles the fields with every level that repeats a kid.
+      // A field object belongs to one place in the tree: a dictionary that is a field already is not read again, so the
+      // tree has no more fields than the form has dictionaries
       if FPool.HasField(TCosDictionary(Kid)) then
       begin
         FPool.LogRepeatedField;

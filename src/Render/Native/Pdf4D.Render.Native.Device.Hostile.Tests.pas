@@ -164,7 +164,7 @@ type
     [Test]
     procedure TestDashedCurvesOverTheMeasureLimitRaiseBeforeDrawing;
 
-    // Curves that need about a million segments each, at the default limit
+    // Curves that need more segments together than the default limit
     [Test]
     procedure TestDashedCurvesAtTheDefaultMeasureLimitAreBounded;
 
@@ -1007,8 +1007,7 @@ begin
   AssertNothingIsDrawn;
 end;
 
-// Each of the three curves takes about a million segments to measure, far over the lowered limit. A dashed path under the limit is drawn
-// on the same device.
+// Each of the three curves is far over the lowered limit. A dashed path under the limit is drawn on the same device.
 procedure TPdfNativeHostileTests.TestDashedCurvesOverTheMeasureLimitRaiseBeforeDrawing;
 begin
   CreateDeviceWithMeasureSegments(DeviceSize, DeviceSize, LowMeasureSegments);
@@ -1036,8 +1035,8 @@ begin
   AssertPixelIsRed(20, 50);
 end;
 
-// Twice as many curves of about a million segments in one contour as the default limit allows, and four more: the stroke raises within the
-// bound. Most of the curves add no length that the rounding of the length so far keeps; they are measured and counted all the same.
+// More curves in one contour than the default limit allows: the stroke raises within the bound. A curve that adds no length is measured
+// and counted all the same.
 procedure TPdfNativeHostileTests.TestDashedCurvesAtTheDefaultMeasureLimitAreBounded;
 begin
   const Curves = NewHugeCurves(2 * (TPdfNativeLimits.Default.MaxMeasureSegments div SegmentsOfAHugeCurve) + 4);
