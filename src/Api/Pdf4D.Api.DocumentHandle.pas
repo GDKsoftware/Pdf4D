@@ -119,7 +119,8 @@ const
   // The most quads that one link gets from /QuadPoints; a link with more gets the quad of its /Rect. A link has a quad for each line of
   // text that it runs over.
   MaxQuadsPerLink = 1024;
-  // The most quads that the links of one page get from /QuadPoints together; the links after that get the quad of their /Rect
+  // The most quads that the links of one page get from /QuadPoints together. Links of more than one quad count; a link that does not
+  // fit gets the quad of its /Rect, and a later link that fits keeps its quads.
   MaxLinkQuadsPerPage = 100000;
 
 { TPdfDocumentHandle }

@@ -92,6 +92,9 @@ type
     procedure TestWordUnderManyQuadsIsCollectedOnce;
 
     [Test]
+    procedure TestGridCellWithoutWordsCountsAsWork;
+
+    [Test]
     procedure TestWordsOfLinksBeyondTheWordTestLimitAreNotListed;
   end;
 
@@ -480,13 +483,49 @@ begin
   end;
 end;
 
+procedure TPdfContentAnnotationsTests.TestGridCellWithoutWordsCountsAsWork;
+begin
+  // Four words give two by two cells: three words in the first cell, one in the last, none in the other two
+  const Words: TArray<TRectF> = [TRectF.Create(0, 0, 0, 0), TRectF.Create(0, 0, 0, 0), TRectF.Create(0, 0, 0, 0), TRectF.Create(100, 100, 100, 100)];
+  const Grid = TPdfWordGrid.Create(Words);
+  const Hits = TList<Integer>.Create;
+  try
+    var Quad: TPdfCornerQuad;
+    Quad.Corners[0] := TPointF.Create(60, 10);
+    Quad.Corners[1] := TPointF.Create(90, 10);
+    Quad.Corners[2] := TPointF.Create(90, 40);
+    Quad.Corners[3] := TPointF.Create(60, 40);
+    Quad.Bounds := TRectF.Create(60, 10, 90, 40);
+
+    Grid.CollectIn(Quad, Hits);
+
+    Assert.AreEqual(0, Integer(Hits.Count));
+    Assert.AreEqual<Int64>(1, Grid.WordTests, 'the one cell under the quad');
+
+    Quad.Corners[0] := TPointF.Create(0, 0);
+    Quad.Corners[1] := TPointF.Create(100, 0);
+    Quad.Corners[2] := TPointF.Create(100, 100);
+    Quad.Corners[3] := TPointF.Create(0, 100);
+    Quad.Bounds := TRectF.Create(0, 0, 100, 100);
+
+    Grid.CollectIn(Quad, Hits);
+
+    Assert.AreEqual(4, Integer(Hits.Count));
+    Assert.AreEqual<Int64>(1 + 4 + 4, Grid.WordTests, 'four cells and four words more');
+  finally
+    Hits.Free;
+    Grid.Free;
+  end;
+end;
+
 procedure TPdfContentAnnotationsTests.TestWordsOfLinksBeyondTheWordTestLimitAreNotListed;
 begin
-  // The page has two words in one grid cell, so every link looks at two words: the second link reaches the limit, the third passes it
+  // The page has two words in one grid cell, so every link looks at one cell and two words: the second link reaches the limit, the
+  // third passes it
   const LinkCount = 4;
   const Builder = PageBuilder('/MediaBox [0 0 200 200]', '', 'BT /F1 12 Tf 30 100 Td (Hello) Tj ET BT /F1 12 Tf 30 40 Td (Far) Tj ET',
                               '10 0 R 11 0 R 12 0 R 13 0 R');
-  TPdfContentLinks.WordTestLimit := 4;
+  TPdfContentLinks.WordTestLimit := 6;
   try
     for var Index := 0 to LinkCount - 1 do
     begin

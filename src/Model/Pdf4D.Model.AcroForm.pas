@@ -78,6 +78,12 @@ begin
   try
     for var Index := 0 to Items.Count - 1 do
     begin
+      if FPool.IsFull then
+      begin
+        FPool.LogFieldLimit;
+        Break;
+      end;
+
       const Element = Items.GetObject(Index);
       var Field: TPDField;
       if (Element is TCosDictionary) and TPDField.TryCreate(FPool, TCosDictionary(Element), nil, Field) then

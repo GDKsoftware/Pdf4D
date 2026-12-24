@@ -20,6 +20,8 @@ type
 
     // The file with its one placeholder replaced by the four values
     class function WithByteRange(const Data: TBytes; const Offset1, Length1, Offset2, Length2: Int64): TBytes; static;
+    // The file with its one placeholder replaced by this text, which is as long as the placeholder
+    class function WithByteRangeText(const Data: TBytes; const ByteRangeText: string): TBytes; static;
     // The file with its one placeholder replaced by the two ranges around its one GapText, the text of a string
     class function SignedAround(const Data: TBytes; const GapText: string): TBytes; static;
     // Where the one GapText of the file starts
@@ -85,7 +87,7 @@ type
     [TestCase('Gap ends one byte early', '0,0,-1,1,False')]
     [TestCase('Ends before the end of the file', '0,0,0,-1,False')]
     [TestCase('Ends behind the end of the file', '0,0,0,1,False')]
-    procedure CoversFile_RangesAroundTheContents_OnlyTheExactGapCovers(const Offset1Delta, Length1Delta, Offset2Delta, Length2Delta: Integer; const Expected: Boolean);
+    procedure TestCoversFileOnlyForTheExactGapAroundTheContents(const Offset1Delta, Length1Delta, Offset2Delta, Length2Delta: Integer; const Expected: Boolean);
 
     [Test]
     [TestCase('One pair', '0 50')]
@@ -96,27 +98,42 @@ type
     [TestCase('Second range before the first', '0 30 20 30')]
     [TestCase('Overflow', '0 10 20 9223372036854775807')]
     [TestCase('Lowest offset', '0 10 -9223372036854775808 30')]
-    procedure CoversFile_MalformedByteRange_ReturnsFalse(const ByteRange: string);
+    procedure TestMalformedByteRangeDoesNotCoverTheFile(const ByteRange: string);
 
     [Test]
-    procedure CoversFile_GapOverOtherObjects_ReturnsFalse;
+    [TestCase('First offset', '0')]
+    [TestCase('First length', '1')]
+    [TestCase('Second offset', '2')]
+    [TestCase('Second length', '3')]
+    procedure TestByteRangeValueWrittenAsARealDoesNotCoverTheFile(const RealIndex: Integer);
 
     [Test]
-    procedure CoversFile_GapAroundAnotherString_ReturnsFalse;
+    procedure TestGapOverOtherObjectsDoesNotCoverTheFile;
+
+    [Test]
+    procedure TestGapAroundAnotherStringDoesNotCoverTheFile;
 
     [Test]
     [TestCase('White space between the digits', '<30 82 01 00A0>,True')]
     [TestCase('Lower case digits', '<30820100a0>,True')]
     [TestCase('Odd number of digits', '<30820100A>,True')]
+    [TestCase('As much white space as digits', '<3 0 8 2 0 1 0 0 A 0 >,True')]
+    [TestCase('More white space than digits', '<3 0 8 2 0 1 0 0 A 0  >,False')]
     [TestCase('A byte that is no digit', '<30820100A0zz>,False')]
     [TestCase('Literal string', '(signed),False')]
-    procedure CoversFile_GapAroundContentsWrittenAs_ReturnsExpected(const ContentsText: string; const Expected: Boolean);
+    procedure TestCoversFileForContentsWrittenAs(const ContentsText: string; const Expected: Boolean);
 
     [Test]
-    procedure CoversFile_NoContents_ReturnsFalse;
+    procedure TestSignatureWithoutContentsDoesNotCoverTheFile;
 
     [Test]
-    procedure CoversFile_AnyOutcome_KeepsThePositionOfTheSource;
+    procedure TestCoversFileKeepsThePositionOfTheSource;
+
+    [Test]
+    procedure TestDocumentGivesTheAnswerOfTheSignature;
+
+    [Test]
+    procedure TestDocumentWorksOutTheCoverageOnceForEachDictionary;
 
     [Test]
     procedure TestOddByteRangeIsLogged;
@@ -162,8 +179,13 @@ end;
 
 class function TSignatureTestFile.WithByteRange(const Data: TBytes; const Offset1, Length1, Offset2, Length2: Int64): TBytes;
 begin
+  Result := WithByteRangeText(Data, Format('[%.10d %.10d %.10d %.10d]', [Offset1, Length1, Offset2, Length2]));
+end;
+
+class function TSignatureTestFile.WithByteRangeText(const Data: TBytes; const ByteRangeText: string): TBytes;
+begin
   const Position = OffsetOf(Data, ByteRangePlaceholder);
-  const ByteRange = TEncoding.ASCII.GetBytes(Format('[%.10d %.10d %.10d %.10d]', [Offset1, Length1, Offset2, Length2]));
+  const ByteRange = TEncoding.ASCII.GetBytes(ByteRangeText);
   Assert.AreEqual<Integer>(ByteRangePlaceholder.Length, Length(ByteRange), 'The values keep the length of the file');
   Result := Copy(Data);
   Move(ByteRange[0], Result[Position], Length(ByteRange));
@@ -347,7 +369,7 @@ begin
   Assert.IsTrue(FDocuments.HasLogLine('/ByteRange of a signature is no array'));
 end;
 
-procedure TSignatureTests.CoversFile_RangesAroundTheContents_OnlyTheExactGapCovers(const Offset1Delta, Length1Delta, Offset2Delta, Length2Delta: Integer; const Expected: Boolean);
+procedure TSignatureTests.TestCoversFileOnlyForTheExactGapAroundTheContents(const Offset1Delta, Length1Delta, Offset2Delta, Length2Delta: Integer; const Expected: Boolean);
 begin
   const Unsigned = FileWithSignature(Format('/Contents %s', [SampleContentsText]));
   const GapStart = TSignatureTestFile.OffsetOf(Unsigned, SampleContentsText);
@@ -363,15 +385,42 @@ begin
   Assert.AreEqual(Expected, Actual);
 end;
 
-procedure TSignatureTests.CoversFile_MalformedByteRange_ReturnsFalse(const ByteRange: string);
+procedure TSignatureTests.TestMalformedByteRangeDoesNotCoverTheFile(const ByteRange: string);
 begin
   const Signature = SignatureWith(Format('/Contents %s /ByteRange [%s]', [SampleContentsText, ByteRange]));
 
   Assert.IsFalse(CoversItsFile(Signature));
 end;
 
+// The exact ranges around the contents, with one of the four values written with a decimal point
+procedure TSignatureTests.TestByteRangeValueWrittenAsARealDoesNotCoverTheFile(const RealIndex: Integer);
+begin
+  const Unsigned = FileWithSignature(Format('/Contents %s', [SampleContentsText]));
+  const GapStart = TSignatureTestFile.OffsetOf(Unsigned, SampleContentsText);
+  const GapEnd = GapStart + SampleContentsText.Length;
+  const Values: TArray<Int64> = [0, GapStart, GapEnd, Length(Unsigned) - GapEnd];
+  var Texts: TArray<string>;
+  SetLength(Texts, Length(Values));
+  for var Index := 0 to High(Values) do
+  begin
+    if Index = RealIndex then
+    begin
+      Texts[Index] := Format('%.8d.0', [Values[Index]]);
+    end
+    else
+    begin
+      Texts[Index] := Format('%.10d', [Values[Index]]);
+    end;
+  end;
+  const Data = TSignatureTestFile.WithByteRangeText(Unsigned, Format('[%s]', [string.Join(' ', Texts)]));
+  const Signature = OpenSignatureOf(Data);
+  Assert.AreEqual<Int64>(GapStart, Signature.ByteRange[1], 'the value is read as the same number');
+
+  Assert.IsFalse(CoversItsFile(Signature));
+end;
+
 // Two ranges that start at offset 0 and end at the end of the file, with every object of the file in the gap
-procedure TSignatureTests.CoversFile_GapOverOtherObjects_ReturnsFalse;
+procedure TSignatureTests.TestGapOverOtherObjectsDoesNotCoverTheFile;
 begin
   const EdgeLength = 10;
   const Unsigned = FileWithSignature(Format('/Contents %s', [SampleContentsText]));
@@ -380,7 +429,7 @@ begin
   Assert.IsFalse(CoversItsFile(OpenSignatureOf(Data)));
 end;
 
-procedure TSignatureTests.CoversFile_GapAroundAnotherString_ReturnsFalse;
+procedure TSignatureTests.TestGapAroundAnotherStringDoesNotCoverTheFile;
 begin
   const OtherText = '<FFFFFFFFFF>';
   const Unsigned = FileWithSignature(Format('/Contents %s /Other %s', [SampleContentsText, OtherText]));
@@ -389,7 +438,7 @@ begin
   Assert.IsFalse(CoversItsFile(OpenSignatureOf(Data)));
 end;
 
-procedure TSignatureTests.CoversFile_GapAroundContentsWrittenAs_ReturnsExpected(const ContentsText: string; const Expected: Boolean);
+procedure TSignatureTests.TestCoversFileForContentsWrittenAs(const ContentsText: string; const Expected: Boolean);
 begin
   const Unsigned = FileWithSignature(Format('/Contents %s', [ContentsText]));
   const Data = TSignatureTestFile.SignedAround(Unsigned, ContentsText);
@@ -401,7 +450,7 @@ begin
   Assert.AreEqual(Expected, Actual);
 end;
 
-procedure TSignatureTests.CoversFile_NoContents_ReturnsFalse;
+procedure TSignatureTests.TestSignatureWithoutContentsDoesNotCoverTheFile;
 begin
   const OtherText = '<30820100A0>';
   const Unsigned = FileWithSignature(Format('/Other %s', [OtherText]));
@@ -410,7 +459,7 @@ begin
   Assert.IsFalse(CoversItsFile(OpenSignatureOf(Data)));
 end;
 
-procedure TSignatureTests.CoversFile_AnyOutcome_KeepsThePositionOfTheSource;
+procedure TSignatureTests.TestCoversFileKeepsThePositionOfTheSource;
 begin
   const PositionBefore = 7;
   const Unsigned = FileWithSignature(Format('/Contents %s', [SampleContentsText]));
@@ -422,6 +471,48 @@ begin
 
   Assert.IsTrue(Actual);
   Assert.AreEqual<Int64>(PositionBefore, Source.GetPosition);
+end;
+
+procedure TSignatureTests.TestDocumentGivesTheAnswerOfTheSignature;
+begin
+  const Unsigned = FileWithSignature(Format('/Contents %s', [SampleContentsText]));
+  const Signature = OpenSignatureOf(TSignatureTestFile.SignedAround(Unsigned, SampleContentsText));
+
+  Assert.IsTrue(FDocuments.Document.SignatureCoversFile(Signature));
+  Assert.IsTrue(FDocuments.Document.SignatureCoversFile(Signature), 'the second call gives the same answer');
+end;
+
+// Two fields share one /V. Its /ByteRange is logged each time the coverage is worked out.
+procedure TSignatureTests.TestDocumentWorksOutTheCoverageOnceForEachDictionary;
+begin
+  const LogFragment = 'has 3 values';
+  const Builder = NewFormBuilder('4 0 R 5 0 R');
+  try
+    Builder.AddObject(4, '<< /T (first) /FT /Sig /V 6 0 R >>');
+    Builder.AddObject(5, '<< /T (second) /FT /Sig /V 6 0 R >>');
+    Builder.AddObject(6, '<< /Type /Sig /ByteRange [0 10 20] >>');
+    const Document = FDocuments.Open(Builder);
+    const Signatures = Document.GetSignatureDictionaries;
+    Assert.AreEqual<Integer>(2, Length(Signatures));
+
+    for var Signature in Signatures do
+    begin
+      Assert.IsFalse(Document.SignatureCoversFile(Signature));
+      Assert.IsFalse(Document.SignatureCoversFile(Signature));
+    end;
+
+    var LoggedCount := 0;
+    for var Line in FDocuments.LogLines do
+    begin
+      if Line.Contains(LogFragment) then
+      begin
+        Inc(LoggedCount);
+      end;
+    end;
+    Assert.AreEqual<Integer>(1, LoggedCount);
+  finally
+    Builder.Free;
+  end;
 end;
 
 procedure TSignatureTests.TestOddByteRangeIsLogged;

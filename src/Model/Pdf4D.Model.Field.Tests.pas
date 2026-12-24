@@ -23,7 +23,7 @@ type
     function NewFormBuilder(const FormExtra: string): TTestPdfBuilder;
     // A form of Levels non terminal fields below each other (the objects from FirstChainObject on) that each list the
     // next one twice as a kid, with a text field at the end
-    function CreateDoubledChainBuilder(const Levels: Integer): TTestPdfBuilder;
+    function CreateChainWithRepeatedKidsBuilder(const Levels: Integer): TTestPdfBuilder;
     function CreateRootsBuilder(const RootCount: Integer): TTestPdfBuilder;
     // The fields that a walk over Children meets, counted up to Ceiling
     class function CountFieldsBelow(const Roots: TArray<TPDField>; const Ceiling: Integer): Integer; static;
@@ -117,6 +117,9 @@ type
 
     [Test]
     procedure TestKidsBeyondTheFieldLimitAreLeftOut;
+
+    [Test]
+    procedure TestKidsAfterAFullFormAreNotLookedAt;
   end;
 
 implementation
@@ -156,7 +159,7 @@ begin
   end;
 end;
 
-function TFieldTests.CreateDoubledChainBuilder(const Levels: Integer): TTestPdfBuilder;
+function TFieldTests.CreateChainWithRepeatedKidsBuilder(const Levels: Integer): TTestPdfBuilder;
 begin
   Result := NewFormBuilder(Format('/Fields [%d 0 R]', [FirstChainObject]));
   try
@@ -663,10 +666,10 @@ end;
 
 procedure TFieldTests.TestKidListedTwiceIsOneChild;
 begin
-  // Every level that lists its kid twice would double the fields: 4095 of them for these levels
+  // Every level lists its one kid twice: the tree has one field for each level and the terminal field
   const Levels = 11;
   const Ceiling = 1000;
-  const Builder = CreateDoubledChainBuilder(Levels);
+  const Builder = CreateChainWithRepeatedKidsBuilder(Levels);
   try
     const Form = OpenForm(Builder);
 
@@ -786,6 +789,33 @@ begin
     Assert.AreEqual<Integer>(1, LimitLines, 'one log line for the form');
   finally
     TPDFieldPool.FieldLimit := 0;
+    Builder.Free;
+  end;
+end;
+
+// The last kid is the field itself, which is logged when the walk over the kids gets to it
+procedure TFieldTests.TestKidsAfterAFullFormAreNotLookedAt;
+begin
+  const SameObjectLogLine = 'Child field is same object as parent';
+  const Builder = NewFormBuilder('/Fields [4 0 R]');
+  try
+    Builder.AddObject(4, '<< /T (a) /Kids [5 0 R 6 0 R 4 0 R] >>');
+    Builder.AddObject(5, '<< /T (k5) /FT /Tx >>');
+    Builder.AddObject(6, '<< /T (k6) /FT /Tx >>');
+
+    Assert.AreEqual<Integer>(3, Length(OpenForm(Builder).GetFieldTree));
+    Assert.IsTrue(FDocuments.HasLogLine(SameObjectLogLine), 'a form that is not full walks over every kid');
+
+    FDocuments.LogLines.Clear;
+    TPDFieldPool.FieldLimit := 2;
+    try
+      Assert.AreEqual<Integer>(2, Length(OpenForm(Builder).GetFieldTree));
+      Assert.IsFalse(FDocuments.HasLogLine(SameObjectLogLine));
+      Assert.IsTrue(FDocuments.HasLogLine(FieldLimitLogLine));
+    finally
+      TPDFieldPool.FieldLimit := 0;
+    end;
+  finally
     Builder.Free;
   end;
 end;

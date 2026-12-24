@@ -481,7 +481,7 @@ begin
   const Text = ExtractStackedCircumflexes(StackedDiacriticCount);
 
   Assert.AreEqual<Integer>(StackedDiacriticCount + 2, Text.Length, 'The character, its diacritics and the page end are written');
-  // Work that grows with the merged text at every diacritic takes many times longer
+  // The time for a character grows with the number of its diacritics
   Assert.IsTrue(Watch.Elapsed.TotalSeconds < MaxSecondsForStackedDiacritics, Format('Took %.1f seconds', [Watch.Elapsed.TotalSeconds]));
 end;
 

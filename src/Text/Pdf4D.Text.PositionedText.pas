@@ -90,6 +90,8 @@ type
     procedure IndexSpans;
     procedure GuardRange(const Start, Length: Integer);
     function IsRangeInsideOneSequence(const Start, Length: Integer; out ActualTextSpan: Integer): Boolean;
+    // True unless a test switched the reuse off (IsSequenceReuseOff)
+    function IsSequenceReuseOn: Boolean;
     function RunsOfSequence(const ActualTextSpan: Integer; const CharSpans: TDictionary<Integer, TCharSpan>): TArray<TPdfLocatedRun>;
     function RunsOfRange(const Start, Length: Integer; const CharSpans: TDictionary<Integer, TCharSpan>): TArray<TPdfLocatedRun>;
     function GlyphsOfRange(const Start, Length: Integer): TArray<Integer>;
@@ -456,6 +458,15 @@ begin
   Result := IsRangeInsideOneSequence(Start, Length, ActualTextSpan);
 end;
 
+function TPdfPositionedText.IsSequenceReuseOn: Boolean;
+begin
+{$IFDEF PDF4D_TESTS}
+  Result := not FIsSequenceReuseOff;
+{$ELSE}
+  Result := True;
+{$ENDIF}
+end;
+
 function TPdfPositionedText.Locate(const Start, Length: Integer): TArray<TPdfLocatedRun>;
 begin
   GuardRange(Start, Length);
@@ -467,7 +478,7 @@ begin
   try
     var ActualTextSpan: Integer;
     const IsInsideSequence = IsRangeInsideOneSequence(Start, Length, ActualTextSpan);
-    if IsInsideSequence {$IFDEF PDF4D_TESTS}and not FIsSequenceReuseOff{$ENDIF} then
+    if IsInsideSequence and IsSequenceReuseOn then
     begin
       Result := RunsOfSequence(ActualTextSpan, CharSpans);
     end

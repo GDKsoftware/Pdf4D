@@ -209,7 +209,7 @@ end;
 function TPdfSignature.CoversWholeDocument: Boolean;
 begin
   try
-    Result := FSignature.CoversFile(FHandle.Document.CosDocument.Source);
+    Result := FHandle.Document.SignatureCoversFile(FSignature);
   except
     on Failure: EPdfException do
     begin

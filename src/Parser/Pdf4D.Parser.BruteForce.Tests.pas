@@ -32,9 +32,9 @@ type
     function CorruptedFile(const Delta: Int64): TBytes;
     function TruncationSubject(const Style: TXrefStyle): TBytes;
     procedure AssertTruncationsRecoverOrRaise(const Data: TBytes);
-    function NestedStrings(const Count: Integer): TBytes;
-    function NestedStreamsWithoutLength(const Count: Integer): TBytes;
-    function NestedObjectStreams(const Count: Integer): TBytes;
+    function OverlappingStrings(const Count: Integer): TBytes;
+    function OverlappingStreams(const Count: Integer): TBytes;
+    function OverlappingObjectStreams(const Count: Integer): TBytes;
     function InsideOpenStrings(const Data: TBytes; const Count: Integer): TBytes;
     function PaddedFileWithoutXref: TBytes;
     procedure AssertLoadRaisesLimit(const Data: TBytes);
@@ -89,13 +89,13 @@ type
     procedure TestObjectLimitIsTheLimitOfXrefStreams;
 
     [Test]
-    procedure TestStringsThatRunIntoEachOtherRaiseTheLimit;
+    procedure TestOverlappingStringObjectsRaiseTheLimit;
 
     [Test]
-    procedure TestStreamsThatShareOneEndRaiseTheLimit;
+    procedure TestOverlappingStreamObjectsRaiseTheLimit;
 
     [Test]
-    procedure TestObjectStreamsThatShareOneEndRaiseTheLimit;
+    procedure TestOverlappingObjectStreamsRaiseTheLimit;
 
     [Test]
     procedure TestManyObjectsInsideOpenStringsRaiseTheLimit;
@@ -125,7 +125,7 @@ uses
 const
   TruncationStep = 7;
   PdfHeaderLine = '%PDF-1.4'#10;
-  NestedObjectCount = 2000;
+  OverlappingObjectCount = 2000;
   SearchExceptionLogFragment = 'An exception occurred during brute force';
 
 { TBruteForceParserTests }
@@ -492,8 +492,8 @@ begin
   Assert.AreEqual<Integer>(8388607, TBruteForceParser.MaxFoundObjects);
 end;
 
-// Every object opens a string that is never closed, so each one runs on to the end of the file
-function TBruteForceParserTests.NestedStrings(const Count: Integer): TBytes;
+// Count objects that overlap as strings: each spans the rest of the file
+function TBruteForceParserTests.OverlappingStrings(const Count: Integer): TBytes;
 begin
   const Text = TStringBuilder.Create;
   try
@@ -508,8 +508,8 @@ begin
   end;
 end;
 
-// Every object starts a stream without a /Length, and the file has one "endstream": each stream is read up to it
-function TBruteForceParserTests.NestedStreamsWithoutLength(const Count: Integer): TBytes;
+// Count objects that overlap as streams: each spans the rest of the file
+function TBruteForceParserTests.OverlappingStreams(const Count: Integer): TBytes;
 begin
   const Text = TStringBuilder.Create;
   try
@@ -525,9 +525,9 @@ begin
   end;
 end;
 
-// Every object is an object stream whose /Length ends at the one "endstream" of the file. The trailer names a catalog
-// and an info dictionary, so the object streams are read by the search for object streams only.
-function TBruteForceParserTests.NestedObjectStreams(const Count: Integer): TBytes;
+// Count object streams that overlap: each spans the rest of the file. The trailer names a catalog and an info
+// dictionary, so the object streams are read by the search for object streams only.
+function TBruteForceParserTests.OverlappingObjectStreams(const Count: Integer): TBytes;
 const
   // Numbers of four digits and a /Length of seven: every head has the same length
   FirstStreamNumber = 1000;
@@ -594,19 +594,19 @@ begin
     'The objects read from the file span more than \d+ bytes');
 end;
 
-procedure TBruteForceParserTests.TestStringsThatRunIntoEachOtherRaiseTheLimit;
+procedure TBruteForceParserTests.TestOverlappingStringObjectsRaiseTheLimit;
 begin
-  AssertLoadRaisesLimit(NestedStrings(NestedObjectCount));
+  AssertLoadRaisesLimit(OverlappingStrings(OverlappingObjectCount));
 end;
 
-procedure TBruteForceParserTests.TestStreamsThatShareOneEndRaiseTheLimit;
+procedure TBruteForceParserTests.TestOverlappingStreamObjectsRaiseTheLimit;
 begin
-  AssertLoadRaisesLimit(NestedStreamsWithoutLength(NestedObjectCount));
+  AssertLoadRaisesLimit(OverlappingStreams(OverlappingObjectCount));
 end;
 
-procedure TBruteForceParserTests.TestObjectStreamsThatShareOneEndRaiseTheLimit;
+procedure TBruteForceParserTests.TestOverlappingObjectStreamsRaiseTheLimit;
 begin
-  AssertLoadRaisesLimit(NestedObjectStreams(NestedObjectCount));
+  AssertLoadRaisesLimit(OverlappingObjectStreams(OverlappingObjectCount));
 end;
 
 procedure TBruteForceParserTests.TestManyObjectsInsideOpenStringsRaiseTheLimit;

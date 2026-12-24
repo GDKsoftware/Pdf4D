@@ -35,7 +35,9 @@ type
     class function IsHexWhiteSpace(const Value: Integer): Boolean; static;
     class function TryGetHexValue(const Value: Integer; out HexValue: Byte): Boolean; static;
     class function IsDigitOfContents(const HexValue: Byte; const DigitIndex: Int64; const Contents: TBytes): Boolean; static;
+    function ByteRangeHoldsOnlyIntegers: Boolean;
     function TryGetGap(const FileLength: Int64; out GapStart, GapEnd: Int64): Boolean;
+    class function IsNoLongerThanAStringOf(const GapLength: Int64; const Contents: TBytes): Boolean; static;
     function IsGapTheContents(const Source: TRandomAccessRead; const GapStart, GapEnd: Int64): Boolean;
     function HexDigitsAreTheContents(const Source: TRandomAccessRead; const DigitsEnd: Int64; const Contents: TBytes): Boolean;
 
@@ -48,16 +50,19 @@ type
 
     // Not in PDFBox: what a verifier checks about /ByteRange before it trusts the digest. Source is the file of the
     // document; its position is the same afterwards. True when all of this holds:
-    // - /ByteRange has exactly four values, two pairs of offset and length;
+    // - /ByteRange has exactly four values, two pairs of offset and length, each written as an integer;
     // - the first range starts at offset 0 and is not empty, the second starts behind it and ends at the end of the file;
     // - the gap between the ranges is one hexadecimal string and nothing else: it starts with '<', ends with '>' and
-    //   holds only hexadecimal digits and white space in between;
+    //   holds only hexadecimal digits and white space in between, and is at most four bytes long for each byte of
+    //   /Contents (room for about as much white space as digits);
     // - the bytes of that string are the bytes of the /Contents of this dictionary.
     // So every byte of the file is signed except the signature value itself. A file with an incremental update after
     // the signature gives False, and so does a /Contents that is written as a literal string (ISO 32000 asks for a
     // hexadecimal string) or that is not in the file as it is (a signature dictionary in an object stream).
     // Not checked: the signature itself, and that the gap is at the place where the parser read /Contents; the string
     // in the gap is compared with /Contents by its bytes.
+    // A longer gap gives False without a read, so the check reads no more of the file than that.
+    // TPDDocument.SignatureCoversFile keeps the answer for each signature dictionary.
     function CoversFile(const Source: TRandomAccessRead): Boolean;
 
     // Port of getFilter and getSubFilter (getNameAsString: a name or a string)
@@ -80,6 +85,7 @@ implementation
 
 uses
   Pdf4D.Cos.Base,
+  Pdf4D.Cos.Integer,
   Pdf4D.Cos.Names,
   Pdf4D.Cos.Number,
   Pdf4D.Cos.PdfArray,
@@ -92,6 +98,10 @@ const
   ByteRangeValueCount = 4;
   // The '<' and the '>' of a hexadecimal string
   MinimumGapLength = 2;
+  DigitsPerByte = 2;
+  // A string in the gap may hold one byte of white space for each digit, which is more than a writer that puts a
+  // space between the bytes or breaks the lines needs
+  MaxGapBytesPerDigit = 2;
 
 { TPDSignature }
 
@@ -218,7 +228,7 @@ begin
 
   const StartsAtTheStart = ((Ranges[0] = 0) and (Ranges[1] > 0));
   const HasGapForAString = ((Ranges[2] >= MinimumGapLength) and (Ranges[2] <= FileLength) and (Ranges[1] <= Ranges[2] - MinimumGapLength));
-  Result := (StartsAtTheStart and HasGapForAString and (Ranges[3] = FileLength - Ranges[2]));
+  Result := (StartsAtTheStart and HasGapForAString and (Ranges[3] = FileLength - Ranges[2]) and ByteRangeHoldsOnlyIntegers);
   if Result then
   begin
     GapStart := Ranges[1];
@@ -226,11 +236,36 @@ begin
   end;
 end;
 
+// GetByteRange rounds a real number down as COSArray.getInt does; an offset or a length is an integer
+function TPDSignature.ByteRangeHoldsOnlyIntegers: Boolean;
+begin
+  var Values: TCosArray;
+  if not FDictionary.TryGetCosArray(TCosNames.ByteRange, Values) then
+  begin
+    Exit(False);
+  end;
+
+  for var Index := 0 to Values.Count - 1 do
+  begin
+    if not (Values.Get(Index) is TCosInteger) then
+    begin
+      Exit(False);
+    end;
+  end;
+  Result := True;
+end;
+
+class function TPDSignature.IsNoLongerThanAStringOf(const GapLength: Int64; const Contents: TBytes): Boolean;
+begin
+  const DigitCount = Int64(Length(Contents)) * DigitsPerByte;
+  Result := (GapLength <= MinimumGapLength + DigitCount * MaxGapBytesPerDigit);
+end;
+
 function TPDSignature.IsGapTheContents(const Source: TRandomAccessRead; const GapStart, GapEnd: Int64): Boolean;
 begin
   const Contents = GetContents;
-  const HasNoContents = (Length(Contents) = 0);
-  if HasNoContents then
+  const CanBeTheContents = ((Length(Contents) > 0) and IsNoLongerThanAStringOf(GapEnd - GapStart, Contents));
+  if not CanBeTheContents then
   begin
     Exit(False);
   end;

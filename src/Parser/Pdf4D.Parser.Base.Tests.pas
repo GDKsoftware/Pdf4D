@@ -185,13 +185,13 @@ type
     [TestCase('No generation', '12 obj,False')]
     [TestCase('Negative', '-1 0,False')]
     [TestCase('Empty', ',False')]
-    procedure TryReadObjectNumbers_Various_AgreesWithTheRaisingReaders(const Text: string; const Expected: Boolean);
+    procedure TestTryReadObjectNumbersAgreesWithTheRaisingReaders(const Text: string; const Expected: Boolean);
 
     [Test]
-    procedure ParsedBytesBudget_UsedOverTheLimit_GuardRaises;
+    procedure TestParsedBytesGuardRaisesOverTheLimit;
 
     [Test]
-    procedure ParsedBytesBudget_UsedAtTheLimit_GuardDoesNotRaise;
+    procedure TestParsedBytesGuardDoesNotRaiseAtTheLimit;
   end;
 
 implementation
@@ -1058,7 +1058,7 @@ begin
   Assert.Pass;
 end;
 
-procedure TBaseParserTests.TryReadObjectNumbers_Various_AgreesWithTheRaisingReaders(const Text: string; const Expected: Boolean);
+procedure TBaseParserTests.TestTryReadObjectNumbersAgreesWithTheRaisingReaders(const Text: string; const Expected: Boolean);
 begin
   Start(Text);
   var IsAcceptedByRaisingReaders := True;
@@ -1079,7 +1079,7 @@ begin
   Assert.AreEqual(IsAcceptedByRaisingReaders, Actual, 'the same answer as ReadObjectNumber and ReadGenerationNumber');
 end;
 
-procedure TBaseParserTests.ParsedBytesBudget_UsedOverTheLimit_GuardRaises;
+procedure TBaseParserTests.TestParsedBytesGuardRaisesOverTheLimit;
 begin
   const Budget = TParsedBytesBudget.Create(100);
   try
@@ -1099,7 +1099,7 @@ begin
   end;
 end;
 
-procedure TBaseParserTests.ParsedBytesBudget_UsedAtTheLimit_GuardDoesNotRaise;
+procedure TBaseParserTests.TestParsedBytesGuardDoesNotRaiseAtTheLimit;
 begin
   const Budget = TParsedBytesBudget.Create(100);
   try

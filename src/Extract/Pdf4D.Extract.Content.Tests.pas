@@ -531,7 +531,7 @@ end;
 
 procedure TPdfContentTests.TestFieldKidListedTwiceIsReadOnce;
 begin
-  // Every level that lists its kid twice would double the nodes: 4095 of them for these levels
+  // Every level lists its one kid twice: the tree has one node for each level
   const Levels = 11;
   const FirstField = 10;
   const Builder = TTestPdfBuilder.Create;

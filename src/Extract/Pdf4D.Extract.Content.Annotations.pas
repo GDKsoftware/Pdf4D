@@ -65,7 +65,7 @@ type
     // Makes the words of Hits, which CollectIn filled, new again for the next calls of CollectIn
     procedure ForgetCollected(const Hits: TList<Integer>);
 
-    // The words that all calls of CollectIn looked at, which is the work that the quads cost
+    // The work that the quads cost: one for every grid cell that a call of CollectIn visited and one for every word in it
     property WordTests: Int64 read FWordTests;
   end;
 
@@ -89,17 +89,17 @@ type
   public
     // The word index is the position in the depth-first order of Blocks, Lines, Segments and Words. A word belongs to a link when the
     // centre of its box lies in one of the quads of the link. A page lists at most MaxLinksPerPage links; for more annotations than that
-    // the log gets one line. The quads of a page look at no more than WordTestLimit words together: the link that goes over it and the
-    // links after it are listed without words, with one line in the log. The log may be nil.
+    // the log gets one line. The quads of a page look at no more than WordTestLimit words and grid cells together: the link that goes over
+    // it and the links after it are listed without words, with one line in the log. The log may be nil.
     class function Build(const Page: IPdfPage; const Space: TPdfPageSpace; const Blocks: TArray<TPdfContentBlock>;
                          const Log: TPdfLog): TArray<TPdfContentLink>; static;
 
 {$IFDEF PDF4D_TESTS}
-    // The most words that the quads of the links of one page look at. Writable only when PDF4D_TESTS is defined (tests): set it to 0 to
+    // The most words and grid cells that the quads of the links of one page look at. Writable only when PDF4D_TESTS is defined (tests): set it to 0 to
     // restore the default MaxWordTestsPerPage. It is not thread-safe to change while a page is being read.
     class property WordTestLimit: Int64 read GetWordTestLimit write FWordTestLimitOverride;
 {$ELSE}
-    // The most words that the quads of the links of one page look at: MaxWordTestsPerPage
+    // The most words and grid cells that the quads of the links of one page look at: MaxWordTestsPerPage
     class property WordTestLimit: Int64 read GetWordTestLimit;
 {$ENDIF}
   end;
@@ -158,8 +158,8 @@ uses
 const
   // The core reads this many annotations of a page and leaves the others out
   MaxLinksPerPage = DefaultMaxAnnotations;
-  // The words that the quads of the links of one page may look at together. A link looks at the words in the grid cells under each of
-  // its quads, so a page of ordinary links stays far below it.
+  // The words and grid cells that the quads of the links of one page may look at together. A link looks at the grid cells under each
+  // of its quads and at the words in them, so a page of ordinary links stays far below it.
   MaxWordTestsPerPage: Int64 = 100000000;
   CornerCount = 4;
 
@@ -353,7 +353,8 @@ begin
     for var Column := FirstColumn to LastColumn do
     begin
       const Cell = Row * FSide + Column;
-      Inc(FWordTests, FCellStart[Cell + 1] - FCellStart[Cell]);
+      // The cell counts as well, so that a quad over cells without words costs what the walk over them costs
+      Inc(FWordTests, 1 + FCellStart[Cell + 1] - FCellStart[Cell]);
       for var Position := FCellStart[Cell] to FCellStart[Cell + 1] - 1 do
       begin
         const Word = FCellWords[Position];
@@ -444,7 +445,7 @@ begin
 end;
 
 // The words under the quads in the order of the word index, every word once. No words once the quads of the page have looked at
-// WordTestLimit words.
+// WordTestLimit words and grid cells.
 class function TPdfContentLinks.CoveredWordsOf(const Quads: TArray<TPdfCornerQuad>; const Grid: TPdfWordGrid): TArray<Integer>;
 begin
   const Hits = TList<Integer>.Create;

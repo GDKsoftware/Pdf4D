@@ -27,7 +27,7 @@ type
     function Value: string;
     // The /V of a choice field as separate values
     function Values: TArray<string>;
-    // A field that several parents name as their kid is a child of the first of them only
+    // A field that several parents name as their kid is a child of the first of them that is asked for its children
     function Children: TArray<IPdfField>;
     // The signature dictionary (/V) of a signed signature field. Nil for another kind of field and for a signature field
     // that is not signed (no /V, or a /V that is no dictionary).

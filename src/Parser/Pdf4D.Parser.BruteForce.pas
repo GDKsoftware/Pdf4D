@@ -113,8 +113,9 @@ type
 
   public
     // PrepareDecryption reads the encryption of the document once the trailer is rebuilt: the object streams are decrypted
-    // with its result
-    constructor Create(const Document: TCosDocument; const PrepareDecryption: TDecryptionPreparer);
+    // with its result. ParsedBytes is not owned: the object streams that the search reads count for it, like the objects
+    // that the parser of the document reads.
+    constructor Create(const Document: TCosDocument; const PrepareDecryption: TDecryptionPreparer; const ParsedBytes: TParsedBytesBudget);
     destructor Destroy; override;
 
     // Port of getBFCOSObjectOffsets: the offset of every object found in the file, or the number of the object stream
@@ -133,9 +134,6 @@ type
     function RebuildTrailer(const Resolver: TXrefTrailerResolver): TCosDictionary;
 
     property SearchTriggered: Boolean read FSearchTriggered;
-    // Not owned, may be nil: the object streams that the search reads count for it, like the objects that the parser of
-    // the document reads
-    property ParsedBytes: TParsedBytesBudget read FParsedBytes write FParsedBytes;
   end;
 
 implementation
@@ -155,11 +153,12 @@ const
 
 { TBruteForceParser }
 
-constructor TBruteForceParser.Create(const Document: TCosDocument; const PrepareDecryption: TDecryptionPreparer);
+constructor TBruteForceParser.Create(const Document: TCosDocument; const PrepareDecryption: TDecryptionPreparer; const ParsedBytes: TParsedBytesBudget);
 begin
   inherited Create(Document.Source, Document);
   FDocument := Document;
   FPrepareDecryption := PrepareDecryption;
+  FParsedBytes := ParsedBytes;
   FStreamReader := TStreamObjectReader.Create(Self, Document);
   FObjectOffsets := TDictionary<TCosObjectKey, Int64>.Create(TCosObjectKeyComparer.Create);
 end;
@@ -274,7 +273,7 @@ begin
 end;
 
 // True when what follows the EOF marker is not the start of an object or an xref table: garbage, or no more data.
-// PDFBox finds that out with an exception; a file can hold a marker every few bytes, so nothing is raised here.
+// PDFBox finds that out with an exception; nothing is raised here, so that a marker costs the same whatever follows it.
 function TBruteForceParser.IsGarbageAfterEofMarker: Boolean;
 begin
   // Valid pdf content after the marker indicates a linearized or updated file, or one that is cut off somewhere
@@ -701,12 +700,6 @@ end;
 // The stream is at StreamOffset: its object numbers are added as objects in that object stream
 procedure TBruteForceParser.AddCompressedObjects(const Resolver: TXrefTrailerResolver; const StreamOffset: Int64);
 begin
-  if not Assigned(FParsedBytes) then
-  begin
-    ReadCompressedObjectNumbers(Resolver, StreamOffset);
-    Exit;
-  end;
-
   FParsedBytes.Guard;
   try
     ReadCompressedObjectNumbers(Resolver, StreamOffset);
@@ -897,8 +890,7 @@ begin
 end;
 
 // True when "<<" follows the spaces, and the position is then at it. Otherwise the bytes that were looked at are read,
-// like the parser of a dictionary leaves them when it raises on them: a file can hold the word "trailer" every few bytes,
-// so the usual case of no dictionary raises nothing.
+// like the parser of a dictionary leaves them when it raises on them. The usual case of no dictionary raises nothing.
 function TBruteForceParser.IsDictionaryStartNext: Boolean;
 begin
   SkipSpaces;

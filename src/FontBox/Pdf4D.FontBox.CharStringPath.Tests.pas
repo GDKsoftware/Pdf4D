@@ -198,7 +198,7 @@ const
   RawByte = 200000;
 
   PathTolerance = 0.01;
-  // Far above what a bounded glyph takes, so that a glyph that is not bounded fails instead of running on
+  // Far above what a glyph of these tests takes within its limits
   SeacTimeLimitMilliseconds = 5000;
   RepeatedSeacCount = 4;
   // The base of the seac tests at its place and the accent moved by adx and ady. The last MoveTo after each Z is the pen position
