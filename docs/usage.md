@@ -159,12 +159,12 @@ begin
 end;
 ```
 
-The JSON has `"producer": "Pdf4D 1.0.0"` (the constant `Pdf4DVersion` of `Pdf4D.Common.Defines`) and begins like this (this is the real output of `pdf2json tests\corpus\generated\invoices\skia-draw.pdf --indent --pages 1-1`, shortened: `...` marks what is left out):
+The JSON has `"producer": "Pdf4D 1.1.0"` (the constant `Pdf4DVersion` of `Pdf4D.Common.Defines`) and begins like this (this is the real output of `pdf2json tests\corpus\generated\invoices\skia-draw.pdf --indent --pages 1-1`, shortened: `...` marks what is left out):
 
 ```json
 {
     "schemaVersion": "1.0",
-    "producer": "Pdf4D 1.0.0",
+    "producer": "Pdf4D 1.1.0",
     "options": {
         "textDetail": "words",
         "includeFonts": true,

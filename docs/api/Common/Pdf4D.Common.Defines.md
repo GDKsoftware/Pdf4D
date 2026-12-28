@@ -280,7 +280,7 @@ Returns these options with every limit of 0 replaced by its value in `TPdfLoadOp
 ### Pdf4DVersion
 
 ```delphi
-Pdf4DVersion = '1.0.0';
+Pdf4DVersion = '1.1.0';
 ```
 
 [Pdf4D.Common.Defines.pas:73](../../../src/Common/Pdf4D.Common.Defines.pas#L73)
